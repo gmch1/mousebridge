@@ -1,6 +1,6 @@
 # Changelog
 
-## Unreleased
+## 0.2.2 — 2026-10-18
 
 - Add configurable 2–5-finger trackpad shortcut mapping for physical clicks
   and optional taps.
