@@ -46,25 +46,17 @@ MouseBridge 并不打算复刻 Logitech Options+ 的全部功能。除专注的�
 
 ## 已测试硬件与环境
 
-当前唯一经过实机测试的设备配置如下：
+以下蓝牙设备已在 Apple 芯片 Mac 上进行实机验证：
 
-| 项目 | 已测试值 |
-| --- | --- |
-| 鼠标 | Logitech Signature Plus M750 L |
-| 连接方式 | 蓝牙 |
-| USB/HID 标识 | VID `0x046D`、PID `0xB02C` |
-| 设备报告的 DPI | 400–4000 DPI、每档 100 DPI、共 37 档 |
-| Mac 架构 | Apple 芯片（`arm64`） |
-| 测试系统 | macOS 26.5.2 |
-| 应用版本 | MouseBridge 0.2.0 |
+| 鼠标 | VID / PID | 设备报告的 DPI | 环境 | 已验证功能 |
+| --- | --- | --- | --- | --- |
+| Logitech Signature Plus M750 L | `046D:B02C` | 400–4000，每档 100（37 档） | macOS 26.5.2、MouseBridge 0.2.0 | 发现、侧键、垂直滚动反转、DPI 读写 |
+| Logitech MX Master 3S | `046D:B034` | 200–8000，每档 50（157 档） | macOS 26.6.2、MouseBridge 0.2.3 | 发现、DPI 范围查询、3000 DPI 写入及读回 |
 
-已经过实机验证的功能包括：蓝牙设备发现、前进/后退侧键映射、垂直滚动反转，以及硬件
-DPI 的读取和应用。滚动计算、配置校验、快捷键校验和 DPI 解码另有自动化测试。
-
-以下路径已经实现，但尚未获得同等程度的实机覆盖：触控板多指绑定、水平滚动、滚轮中键
-映射、Logitech Bolt 接收器、Intel Mac 和其他 Logitech 鼠标型号。项目最低部署目标为
-macOS 13，但尚未逐个测试所有 macOS 版本。报告兼容性问题时，请附上产品名称、连接方式、
-VID/PID、macOS 版本和诊断日志。
+M750 保留原有传输方式，本次尚未使用该型号重新进行 0.2.3 实机测试；MX Master 3S 的
+按键和滚轮也尚未逐项手动验证。应用一次管理一只支持的鼠标。Bolt 接收器、Intel Mac、
+其他鼠标型号及全部受支持 macOS 版本尚未验证。报告兼容性问题时，请附上产品名称、
+连接方式、VID/PID、macOS 版本和诊断日志。
 
 ## 权限
 
@@ -175,3 +167,24 @@ MouseBridge 的互操作能力与部分实现模式建立在以下项目的公�
 
 MouseBridge 是使用 [GPL-3.0-or-later](LICENSE) 分发的自由软件。对应源码可从本仓库及
 每个 GitHub Release 获取，详见 [SOURCE.md](SOURCE.md)。
+
+## MX Master 3S 蓝牙支持（0.2.3）
+
+已新增 VID `0x046D` / PID `0xB034` 的 MX Master 3S 设备配置。该型号通过 HID++
+Output Element 传输进行 DPI 查询和写入，M750 保留原有传输方式。界面使用设备报告的
+实际档位；配置支持 100–8000 DPI，应用时会取该鼠标支持的最近档位，并读取设备确认。
+现有 schema 3 配置、按键、滚轮和触控板多指功能均保留。
+
+只读硬件诊断（不会加载或重写配置，也不会写入或恢复 DPI）：
+
+```bash
+/Applications/MouseBridge.app/Contents/MacOS/MouseBridge device status
+```
+
+程序需要输入监控权限才能访问鼠标。macOS 可能把 CLI 调用归属于终端或自动化工具；
+调用方的输入监控权限与 MouseBridge App 独立。如果 CLI 访问被拒绝，可以查看 App 中
+已确认的应用结果及本地诊断日志，已有权限的 GUI 无需额外授权即可继续使用。
+退出时仍尽力恢复连接时的 DPI，重新连接后会重新应用配置。
+
+实现时核对了 [Solaar](https://github.com/pwr-Solaar/Solaar) 的 HID++ 协议和
+[Lazy Mouse](https://github.com/RRY/lazy-mouse) 的 macOS 蓝牙传输方式，未依赖或安装它们。

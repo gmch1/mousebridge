@@ -68,7 +68,9 @@ struct AppConfig: Codable, Equatable, Sendable {
         trackpadAction = Self.normalizeAction(trackpadAction)
     }
 
-    static func clampDPI(_ value: Int) -> Int { min(4000, max(400, value)) }
+    // Configuration spans all supported profiles. The HID controller selects
+    // the nearest value actually supported by the connected mouse.
+    static func clampDPI(_ value: Int) -> Int { min(8000, max(100, value)) }
 
     private static func normalizeAction(_ action: String) -> String {
         action.trimmingCharacters(in: .whitespacesAndNewlines).lowercased()

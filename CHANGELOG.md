@@ -1,5 +1,15 @@
 # Changelog
 
+## 0.2.3 — 2026-10-28
+
+- Add MX Master 3S Bluetooth (`046D:B034`) discovery and HID++ output-element transport.
+- Use device-reported DPI steps, allow configurations up to 8000 DPI, and confirm writes by reading the sensor back.
+- Show the connected mouse name and the confirmed DPI; preserve the M750 transport and existing trackpad settings.
+- Add `MouseBridge device status`, which reads hardware without loading or rewriting configuration and uses a separate HID++ client ID.
+- Retry transient Bluetooth handshakes and isolate requests and UI results across reconnections.
+- Reject malformed DPI ranges and decode multi-page lists without including report padding.
+- Refresh confirmed DPI in the settings slider and allow retrying an unchanged setting.
+
 ## 0.2.2 — 2026-10-18
 
 - Add configurable 2–5-finger trackpad shortcut mapping for physical clicks

@@ -19,12 +19,14 @@ final class SettingsWindowController: NSWindowController {
     private let trackpadActionField = NSTextField()
     private let trackpadTapEnabled = NSButton(checkboxWithTitle: "轻点也触发（关闭时仅物理按压）", target: nil, action: nil)
     private let trackpadAllowMoreFingers = NSButton(checkboxWithTitle: "允许多于设定手指数", target: nil, action: nil)
-    private let connectionLabel = NSTextField(labelWithString: "M750：正在连接…")
+    private let connectionLabel = NSTextField(labelWithString: "鼠标：正在连接…")
     private let inputStatusLabel = NSTextField(labelWithString: "按键与滚轮：检查权限…")
     private let permissionStatusLabel = NSTextField(labelWithString: "权限：正在检查…")
     private let launchAtLogin = NSButton(checkboxWithTitle: "登录时自动启动", target: nil, action: nil)
     private let messageLabel = NSTextField(labelWithString: "")
-    private var dpiValues = Array(stride(from: 400, through: 4000, by: 50))
+    var onDPIApplyRequested: (() -> Void)?
+    private var dpiEdited = false
+    private var dpiValues = Array(stride(from: 100, through: 8000, by: 50))
 
     init() {
         let window = NSWindow(
@@ -47,13 +49,21 @@ final class SettingsWindowController: NSWindowController {
 
     required init?(coder: NSCoder) { nil }
 
-    func setConnected(_ connected: Bool) {
-        connectionLabel.stringValue = connected ? "M750：已连接" : "M750：未连接"
+    func setConnected(_ connected: Bool, deviceName: String?) {
+        let name = deviceName ?? "鼠标"
+        connectionLabel.stringValue = connected ? "\(name)：已连接" : "\(name)：未连接"
         connectionLabel.textColor = connected ? .systemGreen : .secondaryLabelColor
+        dpiSlider.isEnabled = connected
+        messageLabel.stringValue = ""
+        if !connected {
+            dpiRange.stringValue = "连接支持的鼠标后可调节硬件 DPI"
+            messageLabel.stringValue = ""
+        }
     }
 
     func setDPICapabilities(_ capabilities: HIDPPController.DPICapabilities) {
         guard !capabilities.values.isEmpty else { return }
+        dpiEdited = false
         dpiValues = capabilities.values
         let source = capabilities.cameFromDevice ? "设备报告" : "兼容范围"
         dpiRange.stringValue = "\(source)：\(capabilities.minimum)–\(capabilities.maximum) DPI · \(capabilities.values.count) 档"
@@ -66,9 +76,22 @@ final class SettingsWindowController: NSWindowController {
         inputStatusLabel.textColor = ready ? .systemGreen : .systemOrange
     }
 
-    func setDPIApplyResult(_ success: Bool, value: Int) {
-        messageLabel.textColor = success ? .systemGreen : .systemRed
-        messageLabel.stringValue = success ? "已应用 \(value) DPI" : "配置已保存，但 \(value) DPI 应用失败"
+    func setDPIApplyResult(_ actualDPI: Int?, requested: Int) {
+        if let actualDPI {
+            // An external config change must not leave a stale slider that
+            // would overwrite the confirmed DPI on the next Save.
+            if !dpiEdited {
+                dpiSlider.doubleValue = percent(forDPI: actualDPI)
+                updateDPIValue()
+            }
+            messageLabel.textColor = .systemGreen
+            messageLabel.stringValue = actualDPI == requested
+                ? "已应用并确认 \(actualDPI) DPI"
+                : "已按设备支持档位应用 \(actualDPI) DPI（设置值 \(requested)）"
+        } else {
+            messageLabel.textColor = .systemRed
+            messageLabel.stringValue = "配置已保存，但未能确认 \(requested) DPI 已生效"
+        }
     }
 
     func setPermissionStatus(accessibilityGranted: Bool, inputMonitoringGranted: Bool) {
@@ -124,6 +147,7 @@ final class SettingsWindowController: NSWindowController {
         scrollLinesSlider.action = #selector(scrollLinesChanged)
         dpiSlider.target = self
         dpiSlider.action = #selector(dpiChanged)
+        dpiSlider.isEnabled = false
         scrollLinesValue.alignment = .right
         dpiValue.alignment = .right
 
@@ -225,8 +249,8 @@ final class SettingsWindowController: NSWindowController {
         let titleLabel = NSTextField(labelWithString: title)
         titleLabel.alignment = .right
         titleLabel.widthAnchor.constraint(equalToConstant: 90).isActive = true
-        slider.widthAnchor.constraint(equalToConstant: 300).isActive = true
-        value.widthAnchor.constraint(equalToConstant: 90).isActive = true
+        slider.widthAnchor.constraint(equalToConstant: 260).isActive = true
+        value.widthAnchor.constraint(equalToConstant: 130).isActive = true
         let row = NSStackView(views: [titleLabel, slider, value])
         row.orientation = .horizontal
         row.alignment = .centerY
@@ -266,7 +290,7 @@ final class SettingsWindowController: NSWindowController {
     }
 
     @objc private func scrollLinesChanged() { updateScrollLinesValue() }
-    @objc private func dpiChanged() { updateDPIValue() }
+    @objc private func dpiChanged() { dpiEdited = true; updateDPIValue() }
     @objc private func trackpadEnabledChanged() { updateTrackpadControls() }
 
     private func updateTrackpadControls() {
@@ -304,13 +328,16 @@ final class SettingsWindowController: NSWindowController {
         config.reverseVerticalScroll = reverseVertical.state == .on
         config.reverseHorizontalScroll = reverseHorizontal.state == .on
         config.scrollLines = scrollLinesSlider.integerValue
-        config.primaryDPI = dpiForCurrentPercent()
+        if dpiSlider.isEnabled && dpiEdited { config.primaryDPI = dpiForCurrentPercent() }
         config.normalize()
         do {
+            let unchanged = config == ConfigStore.shared.config
             try ConfigStore.shared.save(config)
+            dpiEdited = false
             loadConfig()
             messageLabel.textColor = .systemGreen
-            messageLabel.stringValue = "已保存并应用"
+            messageLabel.stringValue = "配置已保存"
+            if unchanged && dpiSlider.isEnabled { onDPIApplyRequested?() }
         } catch {
             messageLabel.textColor = .systemRed
             messageLabel.stringValue = error.localizedDescription

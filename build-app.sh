@@ -5,12 +5,14 @@ ROOT=${0:A:h}
 APP="$ROOT/dist/MouseBridge.app"
 CONTENTS="$APP/Contents"
 VERSION=${VERSION:-$(/usr/libexec/PlistBuddy -c 'Print :CFBundleShortVersionString' "$ROOT/Info.plist")}
-BUILD_NUMBER=${BUILD_NUMBER:-1}
+BUILD_NUMBER=${BUILD_NUMBER:-$(/usr/libexec/PlistBuddy -c 'Print :CFBundleVersion' "$ROOT/Info.plist")}
 SIGN_IDENTITY=${SIGN_IDENTITY:--}
 export SWIFTPM_MODULECACHE_OVERRIDE="$ROOT/.module-cache"
 export CLANG_MODULE_CACHE_PATH="$ROOT/.module-cache"
 
-if [[ -d /Applications/Xcode.app/Contents/Developer ]]; then
+if [[ -n ${DEVELOPER_DIR:-} ]]; then
+    SWIFT_BIN=$(xcrun --find swift)
+elif [[ -d /Applications/Xcode.app/Contents/Developer ]]; then
     export DEVELOPER_DIR=/Applications/Xcode.app/Contents/Developer
     unset SDKROOT
     SWIFT_BIN=$(xcrun --find swift)

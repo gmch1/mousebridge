@@ -56,30 +56,19 @@ reporting, or Logitech cameras and keyboards.
 
 ## Tested hardware and environment
 
-The first and currently only hardware profile tested on a physical device is:
+The following Bluetooth profiles have physical-device coverage on Apple silicon:
 
-| Item | Tested value |
-| --- | --- |
-| Mouse | Logitech Signature Plus M750 L |
-| Connection | Bluetooth |
-| USB/HID identity | VID `0x046D`, PID `0xB02C` |
-| DPI reported by device | 400–4000 DPI, 100-DPI steps, 37 values |
-| Mac | Apple silicon (`arm64`) |
-| Test system | macOS 26.5.2 |
-| App | MouseBridge 0.2.0 |
+| Mouse | VID / PID | Device-reported DPI | Environment | Verified behavior |
+| --- | --- | --- | --- | --- |
+| Logitech Signature Plus M750 L | `046D:B02C` | 400–4000, step 100 (37 values) | macOS 26.5.2, MouseBridge 0.2.0 | Discovery, side buttons, vertical scroll reversal, DPI read/write |
+| Logitech MX Master 3S | `046D:B034` | 200–8000, step 50 (157 values) | macOS 26.6.2, MouseBridge 0.2.3 | Discovery, DPI capabilities, 3000-DPI write and readback |
 
-Physical-device verification currently covers Bluetooth discovery, back and
-forward button mapping, vertical scroll reversal, and reading/applying hardware
-DPI. Scroll calculations, configuration validation, shortcut validation, and
-DPI decoding also have automated tests.
-
-The following paths are implemented but have not yet received the same physical
-hardware coverage: multi-finger trackpad bindings, horizontal scrolling,
-middle-button mapping, Logitech Bolt receivers, Intel Macs, and other Logitech
-mouse models. macOS 13 is the minimum deployment target, but it has not yet
-been tested across every macOS release. Please open an issue with the product
-name, connection type, VID/PID, macOS version, and diagnostic log when reporting
-compatibility results.
+M750 retains its existing transport, but has not been physically retested with
+0.2.3. MX Master 3S button and wheel actions have not all been manually exercised.
+The app manages one supported mouse at a time. Bolt receivers, Intel Macs, other
+mouse models and every supported macOS release have not been validated. Please
+include the product name, connection type, VID/PID, macOS version and diagnostic
+log when reporting compatibility results.
 
 ## Permissions
 
@@ -209,3 +198,21 @@ more appropriate than the Mac App Store.
 MouseBridge is free software distributed under
 [GPL-3.0-or-later](LICENSE). Corresponding source is available in this
 repository and with each GitHub Release. See [SOURCE.md](SOURCE.md).
+
+## MX Master 3S Bluetooth support (0.2.3)
+
+This build adds the MX Master 3S profile (`046D:B034`) with HID++ output-element
+transport, keeping the existing M750 transport. DPI selection follows the values
+reported by the device; configuration accepts 100–8000 DPI and writes are checked
+by reading back the sensor. Schema 3 settings and trackpad features are preserved.
+
+`MouseBridge device status` queries hardware without loading/saving configuration
+or writing/restoring DPI. macOS may attribute a CLI invocation to its terminal or
+automation host: that host's Input Monitoring permission is separate from the GUI
+app's permission. If CLI access is denied, the GUI's confirmed apply result and
+local diagnostic log remain available; no additional permission is needed to use
+the already-authorized GUI app.
+
+Protocol behavior was cross-checked against [Solaar](https://github.com/pwr-Solaar/Solaar)
+and the macOS BLE transport in [Lazy Mouse](https://github.com/RRY/lazy-mouse).
+Neither project is installed or required at runtime.

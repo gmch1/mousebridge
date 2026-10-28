@@ -18,6 +18,9 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
     private var permissionTimer: Timer?
     private var lastLoggedPermissions: (Bool, Bool)?
     private var hidConnectionState: Bool?
+    private var currentDeviceName: String?
+    private var dpiApplyRevision: UInt64 = 0
+    private var currentDPIApplyResult: (actual: Int?, requested: Int)?
     private var currentDPICapabilities: HIDPPController.DPICapabilities?
     private var currentInputStatus: (text: String, ready: Bool)?
     private var currentPermissionStatus: (accessibility: Bool, inputMonitoring: Bool)?
@@ -50,13 +53,17 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         hid.onConnectionChanged = { [weak self] connected in
             guard let self else { return }
             DiagnosticLog.shared.write("hid connection changed connected=\(connected)")
+            self.dpiApplyRevision &+= 1
             self.hidConnectionState = connected
-            self.connectionItem.title = connected ? "M750：已连接" : "M750：未连接"
-            self.settingsWindow?.setConnected(connected)
+            self.currentDeviceName = self.hid.connectedDeviceName
+            let name = self.currentDeviceName ?? "鼠标"
+            self.connectionItem.title = connected ? "\(name)：已连接" : "\(name)：未连接"
+            self.settingsWindow?.setConnected(connected, deviceName: self.currentDeviceName)
+            self.currentDPIApplyResult = nil
             if connected {
-                self.hid.setDPI(self.config.primaryDPI) { success in
-                    if !success { DiagnosticLog.shared.write("initial DPI apply FAILED value=\(self.config.primaryDPI)") }
-                }
+                self.applyConfiguredDPI(self.config.primaryDPI, reason: "initial")
+            } else {
+                self.currentDPICapabilities = nil
             }
         }
         hid.onDPICapabilities = { [weak self] capabilities in
@@ -75,12 +82,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
                 self.config = updated
                 self.multitouch.updateConfig(updated)
                 DiagnosticLog.shared.write("config changed back=\(updated.backAction) forward=\(updated.forwardAction) middle=\(updated.middleAction) reverseV=\(updated.reverseVerticalScroll) reverseH=\(updated.reverseHorizontalScroll) scrollLines=\(updated.scrollLines) dpi=\(updated.primaryDPI) trackpadEnabled=\(updated.trackpadGestureEnabled) trackpadFingers=\(updated.trackpadFingerCount) trackpadAction=\(updated.trackpadAction) trackpadTap=\(updated.trackpadTapEnabled)")
-                self.hid.setDPI(updated.primaryDPI) { success in
-                    if !success { DiagnosticLog.shared.write("apply configured DPI FAILED value=\(updated.primaryDPI)") }
-                    DispatchQueue.main.async { [weak self] in
-                        self?.settingsWindow?.setDPIApplyResult(success, value: updated.primaryDPI)
-                    }
-                }
+                self.applyConfiguredDPI(updated.primaryDPI, reason: "config changed")
             }
         }
     }
@@ -91,6 +93,23 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         eventTap?.stop()
         multitouch.stop()
         hid.stop()
+    }
+
+    private func applyConfiguredDPI(_ requested: Int, reason: String) {
+        dpiApplyRevision &+= 1
+        let revision = dpiApplyRevision
+        hid.setDPI(requested) { [weak self] actualDPI in
+            DiagnosticLog.shared.write(
+                "DPI apply reason=\(reason) requested=\(requested) actual=\(actualDPI.map(String.init) ?? "unknown") success=\(actualDPI != nil)"
+            )
+            DispatchQueue.main.async { [weak self] in
+                guard let self, self.dpiApplyRevision == revision,
+                      self.config.primaryDPI == requested,
+                      self.hidConnectionState == true else { return }
+                self.currentDPIApplyResult = (actualDPI, requested)
+                self.settingsWindow?.setDPIApplyResult(actualDPI, requested: requested)
+            }
+        }
     }
 
     private func startInputMonitoringWhenAuthorized(prompt: Bool) {
@@ -109,7 +128,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         if accessibilityGranted {
             let started = eventTap.start(monitorGestures: inputMonitoringGranted)
             DiagnosticLog.shared.write("event tap requested gestures=\(inputMonitoringGranted) started=\(started)")
-            let suffix = inputMonitoringGranted ? "" : "（M750 模式）"
+            let suffix = inputMonitoringGranted ? "" : "（基础鼠标模式）"
             setInputStatus(started ? "按键与滚轮：运行中\(suffix)" : "按键与滚轮：启动失败", ready: started)
             if inputMonitoringGranted {
                 permissionTimer?.invalidate()
@@ -174,7 +193,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
             button.image = NSImage(systemSymbolName: "computermouse", accessibilityDescription: "MouseBridge")
         }
         let menu = NSMenu()
-        connectionItem = NSMenuItem(title: "M750：正在连接…", action: nil, keyEquivalent: "")
+        connectionItem = NSMenuItem(title: "鼠标：正在连接…", action: nil, keyEquivalent: "")
         connectionItem.isEnabled = false
         menu.addItem(connectionItem)
         inputStatusItem = NSMenuItem(title: "按键与滚轮：检查权限…", action: nil, keyEquivalent: "")
@@ -194,8 +213,17 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
     @objc private func openSettings() {
         if settingsWindow == nil {
             let controller = SettingsWindowController()
-            if let hidConnectionState { controller.setConnected(hidConnectionState) }
+            controller.onDPIApplyRequested = { [weak self] in
+                guard let self else { return }
+                self.applyConfiguredDPI(self.config.primaryDPI, reason: "manual retry")
+            }
+            if let hidConnectionState {
+                controller.setConnected(hidConnectionState, deviceName: currentDeviceName)
+            }
             if let currentDPICapabilities { controller.setDPICapabilities(currentDPICapabilities) }
+            if let currentDPIApplyResult {
+                controller.setDPIApplyResult(currentDPIApplyResult.actual, requested: currentDPIApplyResult.requested)
+            }
             if let currentInputStatus {
                 controller.setInputStatus(currentInputStatus.text, ready: currentInputStatus.ready)
             }
