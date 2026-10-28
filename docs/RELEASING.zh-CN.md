@@ -34,3 +34,15 @@ git push origin v0.2.1
 
 应用 ZIP 还必须包含 GPL-3.0、上游许可证与 NOTICE、版权信息和对应源码获取方式。
 GitHub 会在同一 tag 的二进制文件旁提供自动生成的源码归档。
+
+## 重试已有标签的发布
+
+如果 tag 流水线未创建 Release，可从默认分支手动触发发布，继续构建已有标签的源码：
+
+```bash
+gh workflow run release.yml --ref main -f tag=v0.2.3
+```
+
+手动发布会校验 tag 与检出的 `Info.plist` 一致，不移动标签。构建、签名、公证、打包和
+Release 上传仍必须成功。Actions artifact 只是一份可选 CI 备份；其存储配额不足不会阻止
+上传 Release 附件。已存在的 Release 不会被此工作流覆盖。

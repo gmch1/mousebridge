@@ -36,3 +36,17 @@ test, signature, notarization, or packaging step fails, no Release is created.
 The app ZIP also contains GPL-3.0, upstream license and NOTICE files, copyright
 information, and directions to the corresponding source. GitHub's generated
 source archives for the same tag provide that source alongside the binary.
+
+## Retry an existing release tag
+
+If a tag-triggered run did not create a Release, dispatch the workflow from the
+default branch to build the same existing tag:
+
+```bash
+gh workflow run release.yml --ref main -f tag=v0.2.3
+```
+
+Manual runs check out the tag and validate it against `Info.plist`; they do not
+move it. Build, signing, notarization, packaging and Release uploads remain
+required. The Actions artifact is a secondary CI copy, so its storage quota does
+not block Release asset uploads. Existing Releases are not overwritten.

@@ -4,6 +4,16 @@ on:
   push:
     tags:
       - "v*"
+  workflow_dispatch:
+    inputs:
+      tag:
+        description: Existing release tag (vMAJOR.MINOR.PATCH)
+        required: true
+        type: string
+
+concurrency:
+  group: release-${{ inputs.tag || github.ref_name }}
+  cancel-in-progress: false
 
 permissions:
   contents: write
@@ -12,23 +22,26 @@ jobs:
   release:
     runs-on: macos-15
     env:
+      RELEASE_TAG: ${{ inputs.tag || github.ref_name }}
       HAS_APPLE_SIGNING: ${{ secrets.APPLE_CERTIFICATE_P12 != '' && secrets.APPLE_CERTIFICATE_PASSWORD != '' && secrets.APPLE_API_KEY_P8 != '' && secrets.APPLE_API_KEY_ID != '' && secrets.APPLE_API_ISSUER_ID != '' }}
     steps:
       - uses: actions/checkout@v4
+        with:
+          ref: ${{ github.event_name == 'workflow_dispatch' && format('refs/tags/{0}', inputs.tag) || github.ref }}
 
       - name: Validate release version
         id: version
         shell: zsh {0}
         run: |
           set -euo pipefail
-          tag_version="${GITHUB_REF_NAME#v}"
+          tag_version="${RELEASE_TAG#v}"
           plist_version=$(/usr/libexec/PlistBuddy -c 'Print :CFBundleShortVersionString' Info.plist)
-          if [[ ! "$tag_version" =~ '^[0-9]+\.[0-9]+\.[0-9]+$' ]]; then
+          if [[ "$RELEASE_TAG" != "v$tag_version" || ! "$tag_version" =~ '^[0-9]+\.[0-9]+\.[0-9]+$' ]]; then
             print -u2 "Release tag must use vMAJOR.MINOR.PATCH"
             exit 1
           fi
           if [[ "$tag_version" != "$plist_version" ]]; then
-            print -u2 "Tag $GITHUB_REF_NAME does not match Info.plist version $plist_version"
+            print -u2 "Tag $RELEASE_TAG does not match Info.plist version $plist_version"
             exit 1
           fi
           print "version=$tag_version" >> "$GITHUB_OUTPUT"
@@ -111,7 +124,11 @@ jobs:
           shasum -a 256 "$asset" > "$asset.sha256"
           print "asset=$asset" >> "$GITHUB_OUTPUT"
 
-      - uses: actions/upload-artifact@v4
+      # This is a secondary CI copy. Release assets are uploaded independently
+      # below, so an Actions storage quota must not block distribution.
+      - name: Archive CI artifacts (optional)
+        uses: actions/upload-artifact@v4
+        continue-on-error: true
         with:
           name: MouseBridge-v${{ steps.version.outputs.version }}-macOS
           path: |
@@ -151,7 +168,7 @@ jobs:
           if [[ "$SIGNED" != "true" ]]; then
             prerelease=(--prerelease)
           fi
-          gh release create "$GITHUB_REF_NAME" \
+          gh release create "$RELEASE_TAG" \
             "dist/$ASSET" \
             "dist/$ASSET.sha256" \
             --verify-tag \
