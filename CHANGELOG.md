@@ -1,6 +1,6 @@
 # Changelog
 
-## Unreleased
+## 0.2.4 — 2026-10-29
 
 - Support modifier-click actions such as `cmd+left click` for opening browser links
   in background tabs, plus right and middle clicks.
