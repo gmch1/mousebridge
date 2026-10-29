@@ -28,6 +28,13 @@ fi
 rm -rf "$APP"
 mkdir -p "$CONTENTS/MacOS" "$CONTENTS/Resources/Legal"
 cp "$ROOT/.build/release/MouseBridge" "$CONTENTS/MacOS/MouseBridge"
+sparkle_frameworks=("$ROOT"/.build/artifacts/**/Sparkle.framework(N/))
+if (( ${#sparkle_frameworks} != 1 )); then
+    echo "Expected one Sparkle.framework in SwiftPM artifacts" >&2
+    exit 1
+fi
+mkdir -p "$CONTENTS/Frameworks"
+ditto "$sparkle_frameworks[1]" "$CONTENTS/Frameworks/Sparkle.framework"
 cp "$ROOT/Info.plist" "$CONTENTS/Info.plist"
 cp "$ROOT/LICENSE" "$CONTENTS/Resources/Legal/GPL-3.0.txt"
 cp "$ROOT/COPYRIGHT" "$CONTENTS/Resources/Legal/COPYRIGHT"
@@ -36,8 +43,22 @@ cp "$ROOT/SOURCE.md" "$CONTENTS/Resources/Legal/SOURCE.md"
 cp "$ROOT/LICENSES/Apache-2.0.txt" "$CONTENTS/Resources/Legal/Apache-2.0.txt"
 cp "$ROOT/LICENSES/GPL-2.0.txt" "$CONTENTS/Resources/Legal/GPL-2.0.txt"
 cp "$ROOT/LICENSES/Scroll-Reverser-NOTICE.txt" "$CONTENTS/Resources/Legal/Scroll-Reverser-NOTICE.txt"
+cp "$ROOT/LICENSES/Sparkle.txt" "$CONTENTS/Resources/Legal/Sparkle.txt"
 /usr/libexec/PlistBuddy -c "Set :CFBundleShortVersionString $VERSION" "$CONTENTS/Info.plist"
 /usr/libexec/PlistBuddy -c "Set :CFBundleVersion $BUILD_NUMBER" "$CONTENTS/Info.plist"
+
+# Sign nested code from the inside out, then sign the containing app. Keep
+# Downloader's entitlements if Sparkle changes them in a future release.
+sparkle="$CONTENTS/Frameworks/Sparkle.framework/Versions/B"
+nested_signing=(--force --sign "$SIGN_IDENTITY")
+if [[ "$SIGN_IDENTITY" != "-" ]]; then
+    nested_signing+=(--options runtime --timestamp)
+fi
+codesign "${nested_signing[@]}" "$sparkle/XPCServices/Installer.xpc"
+codesign "${nested_signing[@]}" --preserve-metadata=entitlements "$sparkle/XPCServices/Downloader.xpc"
+codesign "${nested_signing[@]}" "$sparkle/Autoupdate"
+codesign "${nested_signing[@]}" "$sparkle/Updater.app"
+codesign "${nested_signing[@]}" "$CONTENTS/Frameworks/Sparkle.framework"
 
 if [[ "$SIGN_IDENTITY" == "-" ]]; then
     # Development only. A stable local requirement prevents every rebuild from
@@ -53,4 +74,6 @@ else
         "$APP"
 fi
 codesign --verify --deep --strict "$APP"
+# Verify the packaged executable resolves Sparkle from the app bundle too.
+"$CONTENTS/MacOS/MouseBridge" --self-test
 echo "$APP"

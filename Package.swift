@@ -7,6 +7,9 @@ let package = Package(
     products: [
         .executable(name: "MouseBridge", targets: ["MouseBridge"]),
     ],
+    dependencies: [
+        .package(url: "https://github.com/sparkle-project/Sparkle", exact: "2.9.4"),
+    ],
     targets: [
         .systemLibrary(
             name: "MultitouchSupport",
@@ -14,12 +17,16 @@ let package = Package(
         ),
         .executableTarget(
             name: "MouseBridge",
-            dependencies: ["MultitouchSupport"],
+            dependencies: [
+                "MultitouchSupport",
+                .product(name: "Sparkle", package: "Sparkle"),
+            ],
             path: "Sources/MouseBridge",
             swiftSettings: [.swiftLanguageMode(.v5)],
             linkerSettings: [
                 .linkedFramework("MultitouchSupport"),
                 .unsafeFlags(["-F/System/Library/PrivateFrameworks"]),
+                .unsafeFlags(["-Xlinker", "-rpath", "-Xlinker", "@executable_path/../Frameworks"]),
             ]
         ),
         .testTarget(

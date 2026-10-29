@@ -2,11 +2,15 @@
 
 import AppKit
 import ApplicationServices
+import Sparkle
 
 @MainActor
 final class AppDelegate: NSObject, NSApplicationDelegate {
     private var statusItem: NSStatusItem!
     private var settingsWindow: SettingsWindowController?
+    private let updaterController = SPUStandardUpdaterController(
+        startingUpdater: false, updaterDelegate: nil, userDriverDelegate: nil
+    )
     private let hid = HIDPPController()
     private var eventTap: EventTapController!
     private let multitouch = MultitouchController.shared
@@ -32,6 +36,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         DiagnosticLog.shared.write("launch bundle=\(Bundle.main.bundlePath) pid=\(ProcessInfo.processInfo.processIdentifier)")
         DiagnosticLog.shared.write("config back=\(config.backAction) forward=\(config.forwardAction) middle=\(config.middleAction) reverseV=\(config.reverseVerticalScroll) reverseH=\(config.reverseHorizontalScroll) scrollLines=\(config.scrollLines) dpi=\(config.primaryDPI) trackpadEnabled=\(config.trackpadGestureEnabled) trackpadFingers=\(config.trackpadFingerCount) trackpadAction=\(config.trackpadAction) trackpadTap=\(config.trackpadTapEnabled)")
         buildStatusMenu()
+        updaterController.startUpdater()
 
         multitouch.configure(config: config) { action, trigger in
             DiagnosticLog.shared.writeEvent("trackpad gesture trigger=\(trigger.rawValue) action=\(action)")
@@ -207,7 +212,24 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         menu.addItem(NSMenuItem(title: "关于 MouseBridge…", action: #selector(showAbout), keyEquivalent: ""))
         menu.addItem(NSMenuItem(title: "退出 MouseBridge", action: #selector(quit), keyEquivalent: "q"))
         for item in menu.items where item.action != nil { item.target = self }
+        // Sparkle validates this menu item while a check or installation is in progress.
+        let updateItem = NSMenuItem(
+            title: "检查更新…",
+            action: #selector(SPUStandardUpdaterController.checkForUpdates(_:)),
+            keyEquivalent: ""
+        )
+        updateItem.target = updaterController
+        menu.insertItem(updateItem, at: menu.numberOfItems - 1)
+        let automaticUpdatesItem = NSMenuItem(
+            title: "自动检查更新", action: #selector(toggleAutomaticUpdates), keyEquivalent: ""
+        )
+        automaticUpdatesItem.target = self
+        menu.insertItem(automaticUpdatesItem, at: menu.numberOfItems - 1)
         statusItem.menu = menu
+    }
+
+    @objc private func toggleAutomaticUpdates() {
+        updaterController.updater.automaticallyChecksForUpdates.toggle()
     }
 
     @objc private func openSettings() {
@@ -266,4 +288,13 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         NSApp.terminate(nil)
     }
 
+}
+
+extension AppDelegate: NSMenuItemValidation {
+    func validateMenuItem(_ menuItem: NSMenuItem) -> Bool {
+        if menuItem.action == #selector(toggleAutomaticUpdates) {
+            menuItem.state = updaterController.updater.automaticallyChecksForUpdates ? .on : .off
+        }
+        return true
+    }
 }

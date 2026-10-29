@@ -7,6 +7,14 @@ records provenance, copyright ownership, and the licenses that apply.
 MouseBridge 将原创工作与下列项目提供的互操作逻辑、实现模式结合。本声明记录其来源、
 版权所有者和适用许可证。
 
+## Sparkle
+
+- Project / 项目：[Sparkle](https://sparkle-project.org/), version 2.9.4
+- License / 许可证：Sparkle's permissive license and bundled third-party notices;
+  complete text in [Sparkle.txt](LICENSES/Sparkle.txt).
+- MouseBridge usage / 使用范围：checking, downloading, verifying and installing
+  application updates；应用更新检查、下载、签名验证与安装。
+
 ## Scroll Reverser
 
 - Project / 项目：[Scroll Reverser](https://github.com/pilotmoon/Scroll-Reverser)

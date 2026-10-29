@@ -24,5 +24,17 @@
     <string>Copyright © 2026 MouseBridge contributors</string>
     <key>NSInputMonitoringUsageDescription</key>
     <string>MouseBridge uses input monitoring to distinguish mouse scrolling from trackpad gestures.</string>
+    <key>SUFeedURL</key>
+    <string>https://github.com/gmch1/mousebridge-macos/releases/download/appcast/appcast.xml</string>
+    <key>SUPublicEDKey</key>
+    <string>p5C1GSj0p2P2eVmKlMIc4yJrNOIjdf3+dqgrMowLfm0=</string>
+    <key>SUEnableAutomaticChecks</key>
+    <true/>
+    <key>SUScheduledCheckInterval</key>
+    <integer>86400</integer>
+    <key>SUVerifyUpdateBeforeExtraction</key>
+    <true/>
+    <key>SURequireSignedFeed</key>
+    <true/>
 </dict>
 </plist>
