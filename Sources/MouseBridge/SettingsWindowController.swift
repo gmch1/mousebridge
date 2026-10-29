@@ -4,9 +4,9 @@ import AppKit
 
 @MainActor
 final class SettingsWindowController: NSWindowController {
-    private let middleField = NSTextField()
-    private let backField = NSTextField()
-    private let forwardField = NSTextField()
+    private let middleField = ShortcutActionField(label: "滚轮中键")
+    private let backField = ShortcutActionField(label: "后退侧键")
+    private let forwardField = ShortcutActionField(label: "前进侧键")
     private let reverseVertical = NSButton(checkboxWithTitle: "反向垂直滚动（仅鼠标）", target: nil, action: nil)
     private let reverseHorizontal = NSButton(checkboxWithTitle: "反向水平滚动（仅鼠标）", target: nil, action: nil)
     private let scrollLinesSlider = NSSlider(value: 0, minValue: 0, maxValue: 20, target: nil, action: nil)
@@ -16,33 +16,42 @@ final class SettingsWindowController: NSWindowController {
     private let dpiRange = NSTextField(labelWithString: "正在读取设备 DPI 范围…")
     private let trackpadEnabled = NSButton(checkboxWithTitle: "启用触控板多指快捷键", target: nil, action: nil)
     private let trackpadFingerPopup = NSPopUpButton(frame: .zero, pullsDown: false)
-    private let trackpadActionField = NSTextField()
+    private let trackpadActionField = ShortcutActionField(label: "触控板动作")
     private let trackpadTapEnabled = NSButton(checkboxWithTitle: "轻点也触发（关闭时仅物理按压）", target: nil, action: nil)
     private let trackpadAllowMoreFingers = NSButton(checkboxWithTitle: "允许多于设定手指数", target: nil, action: nil)
     private let connectionLabel = NSTextField(labelWithString: "鼠标：正在连接…")
     private let inputStatusLabel = NSTextField(labelWithString: "按键与滚轮：检查权限…")
     private let permissionStatusLabel = NSTextField(labelWithString: "权限：正在检查…")
     private let launchAtLogin = NSButton(checkboxWithTitle: "登录时自动启动", target: nil, action: nil)
-    private let messageLabel = NSTextField(labelWithString: "")
+    private let messageLabel = NSTextField(wrappingLabelWithString: "")
+    private let automaticUpdates = NSButton(checkboxWithTitle: "每天自动检查更新", target: nil, action: nil)
+    private let updateButton = NSButton(title: "检查更新…", target: nil, action: nil)
+    private let saveButton = NSButton(title: "保存并应用", target: nil, action: nil)
+    private let sectionPicker = NSSegmentedControl(labels: ["鼠标", "触控板", "通用"], trackingMode: .selectOne, target: nil, action: nil)
+    private let pages = NSTabView()
     var onDPIApplyRequested: (() -> Void)?
+    var onCheckForUpdates: (() -> Void)?
+    var onAutomaticUpdatesChanged: ((Bool) -> Void)?
+    var onAboutRequested: (() -> Void)?
     private var dpiEdited = false
     private var dpiValues = Array(stride(from: 100, through: 8000, by: 50))
 
-    init() {
+    init(initialConfig: AppConfig? = nil) {
         let window = NSWindow(
-            contentRect: NSRect(x: 0, y: 0, width: 560, height: 790),
-            styleMask: [.titled, .closable, .miniaturizable],
+            contentRect: NSRect(x: 0, y: 0, width: 680, height: 680),
+            styleMask: [.titled, .closable, .miniaturizable, .resizable],
             backing: .buffered,
             defer: false
         )
         window.title = "MouseBridge 设置"
         window.center()
         window.isReleasedWhenClosed = false
+        window.contentMinSize = NSSize(width: 620, height: 560)
         super.init(window: window)
         buildUI()
-        loadConfig()
+        loadConfig(initialConfig)
         refreshLaunchAtLogin()
-        if let error = ConfigStore.shared.lastError {
+        if initialConfig == nil, let error = ConfigStore.shared.lastError {
             messageLabel.stringValue = error.localizedDescription
         }
     }
@@ -52,7 +61,7 @@ final class SettingsWindowController: NSWindowController {
     func setConnected(_ connected: Bool, deviceName: String?) {
         let name = deviceName ?? "鼠标"
         connectionLabel.stringValue = connected ? "\(name)：已连接" : "\(name)：未连接"
-        connectionLabel.textColor = connected ? .systemGreen : .secondaryLabelColor
+        connectionLabel.textColor = .secondaryLabelColor
         dpiSlider.isEnabled = connected
         messageLabel.stringValue = ""
         if !connected {
@@ -95,52 +104,36 @@ final class SettingsWindowController: NSWindowController {
     }
 
     func setPermissionStatus(accessibilityGranted: Bool, inputMonitoringGranted: Bool) {
-        let accessibility = accessibilityGranted ? "✅" : "⏳"
-        let inputMonitoring = inputMonitoringGranted ? "✅" : "⏳"
-        permissionStatusLabel.stringValue = "权限：辅助功能 \(accessibility)　输入监控 \(inputMonitoring)（触控板识别可选）"
-        permissionStatusLabel.textColor = accessibilityGranted ? .systemGreen : .systemOrange
+        let accessibility = accessibilityGranted ? "已授权" : "待授权"
+        let inputMonitoring = inputMonitoringGranted ? "已授权" : "待授权"
+        permissionStatusLabel.stringValue = "辅助功能：\(accessibility)　·　输入监控：\(inputMonitoring)"
+        permissionStatusLabel.textColor = accessibilityGranted && inputMonitoringGranted ? .secondaryLabelColor : .systemOrange
+    }
+
+    func configureUpdates(automaticChecks: Bool, canCheck: Bool) {
+        automaticUpdates.state = automaticChecks ? .on : .off
+        automaticUpdates.isEnabled = onAutomaticUpdatesChanged != nil
+        updateButton.isEnabled = canCheck && onCheckForUpdates != nil
     }
 
     private func buildUI() {
         guard let content = window?.contentView else { return }
         let title = NSTextField(labelWithString: "MouseBridge")
-        title.font = .systemFont(ofSize: 24, weight: .semibold)
-        let subtitle = NSTextField(labelWithString: "原生 macOS 鼠标、触控板多指快捷键与硬件 DPI 工具")
-        subtitle.textColor = .secondaryLabelColor
+        title.font = .systemFont(ofSize: 20, weight: .semibold)
+        connectionLabel.font = .systemFont(ofSize: 12)
+        connectionLabel.textColor = .secondaryLabelColor
+        let header = NSStackView(views: [title, connectionLabel])
+        header.orientation = .vertical
+        header.alignment = .leading
+        header.spacing = 5
 
-        let grid = NSGridView(views: [
-            [NSTextField(labelWithString: "滚轮中键"), middleField],
-            [NSTextField(labelWithString: "后退侧键"), backField],
-            [NSTextField(labelWithString: "前进侧键"), forwardField],
-        ])
-        grid.rowSpacing = 10
-        grid.columnSpacing = 14
-        grid.column(at: 0).xPlacement = .trailing
-        grid.column(at: 1).width = 330
-        for field in [middleField, backField, forwardField] {
-            field.placeholderString = "留空=透传；cmd+r、cmd+left click、none"
-        }
-        middleField.toolTip = "填写 cmd+left click 可模拟 Command + 左键点击，用于在浏览器后台打开链接（取决于浏览器设置）。"
-
-        trackpadFingerPopup.addItems(withTitles: ["2 指", "3 指", "4 指", "5 指"])
-        for (index, item) in trackpadFingerPopup.itemArray.enumerated() { item.tag = index + 2 }
-        trackpadActionField.placeholderString = "例如 cmd+w、cmd+left click、none"
-        trackpadEnabled.target = self
-        trackpadEnabled.action = #selector(trackpadEnabledChanged)
-
-        let trackpadTitle = NSTextField(labelWithString: "触控板多指快捷键")
-        trackpadTitle.font = .systemFont(ofSize: 15, weight: .semibold)
-        let trackpadGrid = NSGridView(views: [
-            [NSTextField(labelWithString: "手指数"), trackpadFingerPopup],
-            [NSTextField(labelWithString: "触发快捷键"), trackpadActionField],
-        ])
-        trackpadGrid.rowSpacing = 10
-        trackpadGrid.columnSpacing = 14
-        trackpadGrid.column(at: 0).xPlacement = .trailing
-        trackpadGrid.column(at: 1).width = 330
-        let trackpadHelp = NSTextField(wrappingLabelWithString: "物理按压会保留原来的左/右键点击，并额外执行快捷键。轻点识别限制为 300 毫秒和较小移动距离，可在 JSON 中调整。")
-        trackpadHelp.textColor = .secondaryLabelColor
-        trackpadHelp.font = .systemFont(ofSize: 12)
+        sectionPicker.selectedSegment = 0
+        sectionPicker.segmentStyle = .rounded
+        sectionPicker.target = self
+        sectionPicker.action = #selector(sectionChanged)
+        sectionPicker.setAccessibilityLabel("设置分类")
+        for index in 0..<3 { sectionPicker.setWidth(100, forSegment: index) }
+        pages.tabViewType = .noTabsNoBorder
 
         scrollLinesSlider.numberOfTickMarks = 21
         scrollLinesSlider.allowsTickMarkValuesOnly = true
@@ -149,57 +142,211 @@ final class SettingsWindowController: NSWindowController {
         dpiSlider.target = self
         dpiSlider.action = #selector(dpiChanged)
         dpiSlider.isEnabled = false
-        scrollLinesValue.alignment = .right
-        dpiValue.alignment = .right
-
-        dpiRange.textColor = .secondaryLabelColor
         dpiRange.font = .systemFont(ofSize: 11)
-        let help = NSTextField(wrappingLabelWithString: "滚动行数 0 表示跟随 macOS。DPI 滑杆按设备实际支持档位映射；MouseBridge 退出后不会继续维持软件设置。")
-        help.textColor = .secondaryLabelColor
-        help.font = .systemFont(ofSize: 12)
-
-        let save = NSButton(title: "保存并应用", target: self, action: #selector(saveConfig))
-        save.keyEquivalent = "\r"
-        save.bezelStyle = .rounded
-        for label in [connectionLabel, inputStatusLabel, permissionStatusLabel] {
-            label.font = .systemFont(ofSize: 13, weight: .medium)
+        dpiRange.textColor = .secondaryLabelColor
+        for label in [scrollLinesValue, dpiValue] {
+            label.font = .monospacedDigitSystemFont(ofSize: 12, weight: .regular)
+            label.alignment = .right
         }
-        inputStatusLabel.textColor = .systemOrange
-        permissionStatusLabel.textColor = .systemOrange
+
+        trackpadFingerPopup.addItems(withTitles: ["2 指", "3 指", "4 指", "5 指"])
+        for (index, item) in trackpadFingerPopup.itemArray.enumerated() { item.tag = index + 2 }
+        trackpadEnabled.target = self
+        trackpadEnabled.action = #selector(trackpadEnabledChanged)
         launchAtLogin.target = self
         launchAtLogin.action = #selector(toggleLaunchAtLogin)
-        let accessibilitySettings = NSButton(title: "辅助功能设置", target: self, action: #selector(openAccessibilitySettings))
-        let inputSettings = NSButton(title: "输入监控设置", target: self, action: #selector(openInputMonitoringSettings))
-        let permissionButtons = NSStackView(views: [accessibilitySettings, inputSettings])
+        automaticUpdates.target = self
+        automaticUpdates.action = #selector(automaticUpdatesChanged)
+        automaticUpdates.isEnabled = false
+        updateButton.target = self
+        updateButton.action = #selector(checkForUpdates)
+        updateButton.bezelStyle = .rounded
+        updateButton.isEnabled = false
+
+        let mousePage = makePage([
+            section("按键", rows: [
+                settingRow("滚轮中键", control: middleField),
+                settingRow("后退侧键", control: backField),
+                settingRow("前进侧键", control: forwardField),
+                helpLabel("选择常用动作，或自定义快捷键。后台打开链接会模拟 ⌘ + 左键点击，具体行为取决于浏览器设置。"),
+            ]),
+            section("滚轮", rows: [
+                sliderRow(title: "滚动行数", slider: scrollLinesSlider, value: scrollLinesValue),
+                reverseVertical, reverseHorizontal,
+            ]),
+            section("指针速度", rows: [
+                sliderRow(title: "DPI", slider: dpiSlider, value: dpiValue), dpiRange,
+            ]),
+        ])
+        let trackpadPage = makePage([
+            section("多指快捷键", rows: [
+                trackpadEnabled,
+                settingRow("手指数", control: trackpadFingerPopup, width: 120),
+                settingRow("执行动作", control: trackpadActionField),
+            ]),
+            section("触发方式", rows: [trackpadTapEnabled, trackpadAllowMoreFingers,
+                helpLabel("默认只在物理按压时触发，并保留原来的左 / 右键点击。开启轻点后，短促轻点也会执行所选动作。"),
+            ]),
+        ])
+        let permissionButtons = NSStackView(views: [
+            NSButton(title: "辅助功能设置…", target: self, action: #selector(openAccessibilitySettings)),
+            NSButton(title: "输入监控设置…", target: self, action: #selector(openInputMonitoringSettings)),
+        ])
         permissionButtons.orientation = .horizontal
         permissionButtons.spacing = 8
-        messageLabel.textColor = .systemRed
-
-        let stack = NSStackView(views: [
-            title, subtitle, connectionLabel, permissionStatusLabel, inputStatusLabel, permissionButtons,
-            grid,
-            trackpadTitle, trackpadEnabled, trackpadGrid, trackpadTapEnabled, trackpadAllowMoreFingers, trackpadHelp,
-            sliderRow(title: "滚动行数", slider: scrollLinesSlider, value: scrollLinesValue),
-            reverseVertical, reverseHorizontal,
-            sliderRow(title: "DPI", slider: dpiSlider, value: dpiValue),
-            dpiRange, launchAtLogin, help, messageLabel, save,
+        for button in permissionButtons.arrangedSubviews.compactMap({ $0 as? NSButton }) { button.bezelStyle = .rounded }
+        permissionStatusLabel.font = .systemFont(ofSize: 12)
+        inputStatusLabel.font = .systemFont(ofSize: 12)
+        let version = Bundle.main.object(forInfoDictionaryKey: "CFBundleShortVersionString") as? String ?? "开发版本"
+        let aboutButton = NSButton(title: "关于 MouseBridge…", target: self, action: #selector(showAbout))
+        aboutButton.bezelStyle = .rounded
+        let generalPage = makePage([
+            section("启动", rows: [launchAtLogin]),
+            section("权限与运行状态", rows: [permissionStatusLabel, inputStatusLabel, permissionButtons,
+                helpLabel("辅助功能用于按键映射；输入监控用于更准确地区分鼠标与触控板。"),
+            ]),
+            section("软件更新", rows: [automaticUpdates, settingRow("版本 \(version)", control: updateButton, width: 130),
+                helpLabel("发现新版本时会提醒你，下载和安装前由你确认。"),
+            ]),
+            section("关于", rows: [settingRow("MouseBridge", control: aboutButton, width: 160)]),
         ])
-        stack.orientation = .vertical
-        stack.alignment = .leading
-        stack.spacing = 12
-        stack.translatesAutoresizingMaskIntoConstraints = false
-        content.addSubview(stack)
+        for (index, page) in [mousePage, trackpadPage, generalPage].enumerated() {
+            let item = NSTabViewItem(identifier: index)
+            item.view = page
+            pages.addTabViewItem(item)
+        }
+
+        saveButton.target = self
+        saveButton.action = #selector(saveConfig)
+        saveButton.keyEquivalent = "\r"
+        saveButton.bezelStyle = .rounded
+        messageLabel.font = .systemFont(ofSize: 11)
+        messageLabel.textColor = .secondaryLabelColor
+        messageLabel.stringValue = "更改后点击“保存并应用”。"
+        let footer = NSStackView(views: [messageLabel, saveButton])
+        footer.orientation = .horizontal
+        footer.alignment = .centerY
+        footer.spacing = 16
+        messageLabel.setContentHuggingPriority(.defaultLow, for: .horizontal)
+        saveButton.setContentHuggingPriority(.required, for: .horizontal)
+        saveButton.setContentCompressionResistancePriority(.required, for: .horizontal)
+        let divider = NSBox()
+        divider.boxType = .separator
+
+        for view in [header, sectionPicker, pages, divider, footer] {
+            view.translatesAutoresizingMaskIntoConstraints = false
+            content.addSubview(view)
+        }
         NSLayoutConstraint.activate([
-            stack.leadingAnchor.constraint(equalTo: content.leadingAnchor, constant: 28),
-            stack.trailingAnchor.constraint(equalTo: content.trailingAnchor, constant: -28),
-            stack.topAnchor.constraint(equalTo: content.topAnchor, constant: 24),
-            stack.bottomAnchor.constraint(lessThanOrEqualTo: content.bottomAnchor, constant: -24),
-            grid.widthAnchor.constraint(equalTo: stack.widthAnchor),
-            trackpadGrid.widthAnchor.constraint(equalTo: stack.widthAnchor),
-            trackpadHelp.widthAnchor.constraint(equalTo: stack.widthAnchor),
-            help.widthAnchor.constraint(equalTo: stack.widthAnchor),
+            header.leadingAnchor.constraint(equalTo: content.leadingAnchor, constant: 24),
+            header.trailingAnchor.constraint(lessThanOrEqualTo: content.trailingAnchor, constant: -24),
+            header.topAnchor.constraint(equalTo: content.topAnchor, constant: 20),
+            sectionPicker.topAnchor.constraint(equalTo: header.bottomAnchor, constant: 18),
+            sectionPicker.centerXAnchor.constraint(equalTo: content.centerXAnchor),
+            pages.topAnchor.constraint(equalTo: sectionPicker.bottomAnchor, constant: 18),
+            pages.leadingAnchor.constraint(equalTo: content.leadingAnchor),
+            pages.trailingAnchor.constraint(equalTo: content.trailingAnchor),
+            pages.bottomAnchor.constraint(equalTo: divider.topAnchor, constant: -4),
+            divider.leadingAnchor.constraint(equalTo: content.leadingAnchor),
+            divider.trailingAnchor.constraint(equalTo: content.trailingAnchor),
+            divider.bottomAnchor.constraint(equalTo: footer.topAnchor, constant: -12),
+            footer.leadingAnchor.constraint(equalTo: content.leadingAnchor, constant: 24),
+            footer.trailingAnchor.constraint(equalTo: content.trailingAnchor, constant: -24),
+            footer.heightAnchor.constraint(greaterThanOrEqualToConstant: 32),
+            footer.bottomAnchor.constraint(equalTo: content.bottomAnchor, constant: -16),
         ])
     }
+
+    private func helpLabel(_ text: String) -> NSTextField {
+        let label = NSTextField(wrappingLabelWithString: text)
+        label.font = .systemFont(ofSize: 11)
+        label.textColor = .secondaryLabelColor
+        return label
+    }
+
+    private func settingRow(_ title: String, control: NSView, width: CGFloat = 300) -> NSStackView {
+        let label = NSTextField(labelWithString: title)
+        let spacer = NSView()
+        let row = NSStackView(views: [label, spacer, control])
+        row.orientation = .horizontal
+        row.alignment = .centerY
+        row.spacing = 12
+        control.widthAnchor.constraint(equalToConstant: width).isActive = true
+        spacer.widthAnchor.constraint(greaterThanOrEqualToConstant: 0).isActive = true
+        label.setContentCompressionResistancePriority(.required, for: .horizontal)
+        label.setContentHuggingPriority(.required, for: .horizontal)
+        return row
+    }
+
+    private func section(_ title: String, rows: [NSView]) -> NSView {
+        let label = NSTextField(labelWithString: title)
+        label.font = .systemFont(ofSize: 12, weight: .semibold)
+        label.textColor = .secondaryLabelColor
+        let card = SettingsCardView()
+        let body = NSStackView(views: rows)
+        body.orientation = .vertical
+        body.alignment = .leading
+        body.spacing = 12
+        body.translatesAutoresizingMaskIntoConstraints = false
+        card.addSubview(body)
+        NSLayoutConstraint.activate([
+            body.leadingAnchor.constraint(equalTo: card.leadingAnchor, constant: 16),
+            body.trailingAnchor.constraint(equalTo: card.trailingAnchor, constant: -16),
+            body.topAnchor.constraint(equalTo: card.topAnchor, constant: 14),
+            body.bottomAnchor.constraint(equalTo: card.bottomAnchor, constant: -14),
+        ])
+        for row in rows { row.widthAnchor.constraint(equalTo: body.widthAnchor).isActive = true }
+        let group = NSStackView(views: [label, card])
+        group.orientation = .vertical
+        group.alignment = .leading
+        group.spacing = 8
+        card.widthAnchor.constraint(equalTo: group.widthAnchor).isActive = true
+        return group
+    }
+
+    private func makePage(_ sections: [NSView]) -> NSScrollView {
+        let scroll = NSScrollView()
+        scroll.drawsBackground = false
+        scroll.hasVerticalScroller = true
+        scroll.autohidesScrollers = true
+        let document = FlippedSettingsView()
+        document.translatesAutoresizingMaskIntoConstraints = false
+        scroll.documentView = document
+        let stack = NSStackView(views: sections)
+        stack.orientation = .vertical
+        stack.alignment = .leading
+        stack.spacing = 18
+        stack.translatesAutoresizingMaskIntoConstraints = false
+        document.addSubview(stack)
+        NSLayoutConstraint.activate([
+            document.leadingAnchor.constraint(equalTo: scroll.contentView.leadingAnchor),
+            document.topAnchor.constraint(equalTo: scroll.contentView.topAnchor),
+            document.widthAnchor.constraint(equalTo: scroll.contentView.widthAnchor),
+            stack.leadingAnchor.constraint(equalTo: document.leadingAnchor, constant: 24),
+            stack.trailingAnchor.constraint(equalTo: document.trailingAnchor, constant: -24),
+            stack.topAnchor.constraint(equalTo: document.topAnchor, constant: 2),
+            stack.bottomAnchor.constraint(equalTo: document.bottomAnchor, constant: -20),
+        ])
+        for section in sections { section.widthAnchor.constraint(equalTo: stack.widthAnchor).isActive = true }
+        return scroll
+    }
+
+    @objc private func sectionChanged() {
+        window?.makeFirstResponder(nil)
+        pages.selectTabViewItem(at: sectionPicker.selectedSegment)
+        saveButton.isHidden = sectionPicker.selectedSegment == 2
+        if messageLabel.textColor == .secondaryLabelColor {
+            messageLabel.stringValue = sectionPicker.selectedSegment == 2
+                ? "此页的开关立即生效。" : "更改后点击“保存并应用”。"
+        }
+    }
+
+    @objc private func automaticUpdatesChanged() {
+        onAutomaticUpdatesChanged?(automaticUpdates.state == .on)
+    }
+
+    @objc private func checkForUpdates() { onCheckForUpdates?() }
+    @objc private func showAbout() { onAboutRequested?() }
 
     @objc private func openAccessibilitySettings() {
         openPrivacySettings("Privacy_Accessibility")
@@ -250,7 +397,7 @@ final class SettingsWindowController: NSWindowController {
         let titleLabel = NSTextField(labelWithString: title)
         titleLabel.alignment = .right
         titleLabel.widthAnchor.constraint(equalToConstant: 90).isActive = true
-        slider.widthAnchor.constraint(equalToConstant: 260).isActive = true
+        slider.widthAnchor.constraint(greaterThanOrEqualToConstant: 160).isActive = true
         value.widthAnchor.constraint(equalToConstant: 130).isActive = true
         let row = NSStackView(views: [titleLabel, slider, value])
         row.orientation = .horizontal
@@ -259,8 +406,8 @@ final class SettingsWindowController: NSWindowController {
         return row
     }
 
-    private func loadConfig() {
-        let config = ConfigStore.shared.config
+    private func loadConfig(_ initialConfig: AppConfig? = nil) {
+        let config = initialConfig ?? ConfigStore.shared.config
         middleField.stringValue = config.middleAction
         backField.stringValue = config.backAction
         forwardField.stringValue = config.forwardAction
@@ -296,7 +443,8 @@ final class SettingsWindowController: NSWindowController {
 
     private func updateTrackpadControls() {
         let enabled = trackpadEnabled.state == .on
-        for control in [trackpadFingerPopup, trackpadActionField, trackpadTapEnabled, trackpadAllowMoreFingers] {
+        trackpadActionField.isEnabled = enabled
+        for control in [trackpadFingerPopup, trackpadTapEnabled, trackpadAllowMoreFingers] {
             control.isEnabled = enabled
         }
     }
@@ -311,8 +459,11 @@ final class SettingsWindowController: NSWindowController {
 
     @objc private func saveConfig() {
         window?.makeFirstResponder(nil)
-        let actions = [middleField, backField, forwardField, trackpadActionField].map(\.stringValue)
-        guard actions.allSatisfy(ShortcutExecutor.isValid) else {
+        let fields = [middleField, backField, forwardField, trackpadActionField]
+        if let index = fields.firstIndex(where: { !ShortcutExecutor.isValid($0.stringValue) }) {
+            sectionPicker.selectedSegment = index == 3 ? 1 : 0
+            sectionChanged()
+            fields[index].focus()
             messageLabel.textColor = .systemRed
             messageLabel.stringValue = "格式无效，请使用 cmd+r 或 cmd+left click；none=禁用，留空=透传。"
             return
@@ -343,5 +494,28 @@ final class SettingsWindowController: NSWindowController {
             messageLabel.textColor = .systemRed
             messageLabel.stringValue = error.localizedDescription
         }
+    }
+}
+
+@MainActor
+private final class FlippedSettingsView: NSView {
+    override var isFlipped: Bool { true }
+}
+
+@MainActor
+private final class SettingsCardView: NSView {
+    override func draw(_ dirtyRect: NSRect) {
+        super.draw(dirtyRect)
+        let path = NSBezierPath(roundedRect: bounds.insetBy(dx: 0.5, dy: 0.5), xRadius: 10, yRadius: 10)
+        NSColor.controlBackgroundColor.setFill()
+        path.fill()
+        NSColor.separatorColor.setStroke()
+        path.lineWidth = 0.5
+        path.stroke()
+    }
+
+    override func viewDidChangeEffectiveAppearance() {
+        super.viewDidChangeEffectiveAppearance()
+        needsDisplay = true
     }
 }

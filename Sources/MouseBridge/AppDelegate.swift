@@ -17,8 +17,8 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
     private var config = AppConfig()
     private var isEnabled = true
     private var connectionItem: NSMenuItem!
-    private var inputStatusItem: NSMenuItem!
     private var toggleItem: NSMenuItem!
+    private var updaterObservations: [NSKeyValueObservation] = []
     private var permissionTimer: Timer?
     private var lastLoggedPermissions: (Bool, Bool)?
     private var hidConnectionState: Bool?
@@ -37,6 +37,14 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         DiagnosticLog.shared.write("config back=\(config.backAction) forward=\(config.forwardAction) middle=\(config.middleAction) reverseV=\(config.reverseVerticalScroll) reverseH=\(config.reverseHorizontalScroll) scrollLines=\(config.scrollLines) dpi=\(config.primaryDPI) trackpadEnabled=\(config.trackpadGestureEnabled) trackpadFingers=\(config.trackpadFingerCount) trackpadAction=\(config.trackpadAction) trackpadTap=\(config.trackpadTapEnabled)")
         buildStatusMenu()
         updaterController.startUpdater()
+        updaterObservations = [
+            updaterController.updater.observe(\.canCheckForUpdates, options: [.initial, .new]) { [weak self] _, _ in
+                Task { @MainActor in self?.refreshUpdateSettings() }
+            },
+            updaterController.updater.observe(\.automaticallyChecksForUpdates, options: [.new]) { [weak self] _, _ in
+                Task { @MainActor in self?.refreshUpdateSettings() }
+            },
+        ]
 
         multitouch.configure(config: config) { action, trigger in
             DiagnosticLog.shared.writeEvent("trackpad gesture trigger=\(trigger.rawValue) action=\(action)")
@@ -61,8 +69,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
             self.dpiApplyRevision &+= 1
             self.hidConnectionState = connected
             self.currentDeviceName = self.hid.connectedDeviceName
-            let name = self.currentDeviceName ?? "鼠标"
-            self.connectionItem.title = connected ? "\(name)：已连接" : "\(name)：未连接"
+            self.refreshMenuStatus()
             self.settingsWindow?.setConnected(connected, deviceName: self.currentDeviceName)
             self.currentDPIApplyResult = nil
             if connected {
@@ -188,7 +195,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
 
     private func setInputStatus(_ text: String, ready: Bool) {
         currentInputStatus = (text, ready)
-        inputStatusItem.title = text
+        refreshMenuStatus()
         settingsWindow?.setInputStatus(text, ready: ready)
     }
 
@@ -198,19 +205,13 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
             button.image = NSImage(systemSymbolName: "computermouse", accessibilityDescription: "MouseBridge")
         }
         let menu = NSMenu()
-        connectionItem = NSMenuItem(title: "鼠标：正在连接…", action: nil, keyEquivalent: "")
+        connectionItem = NSMenuItem(title: "MouseBridge · 正在启动", action: nil, keyEquivalent: "")
         connectionItem.isEnabled = false
         menu.addItem(connectionItem)
-        inputStatusItem = NSMenuItem(title: "按键与滚轮：检查权限…", action: nil, keyEquivalent: "")
-        inputStatusItem.isEnabled = false
-        menu.addItem(inputStatusItem)
         menu.addItem(.separator())
         menu.addItem(NSMenuItem(title: "打开设置…", action: #selector(openSettings), keyEquivalent: ","))
         toggleItem = NSMenuItem(title: "暂停映射", action: #selector(toggleEnabled), keyEquivalent: "")
         menu.addItem(toggleItem)
-        menu.addItem(.separator())
-        menu.addItem(NSMenuItem(title: "关于 MouseBridge…", action: #selector(showAbout), keyEquivalent: ""))
-        menu.addItem(NSMenuItem(title: "退出 MouseBridge", action: #selector(quit), keyEquivalent: "q"))
         for item in menu.items where item.action != nil { item.target = self }
         // Sparkle validates this menu item while a check or installation is in progress.
         let updateItem = NSMenuItem(
@@ -219,22 +220,40 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
             keyEquivalent: ""
         )
         updateItem.target = updaterController
-        menu.insertItem(updateItem, at: menu.numberOfItems - 1)
-        let automaticUpdatesItem = NSMenuItem(
-            title: "自动检查更新", action: #selector(toggleAutomaticUpdates), keyEquivalent: ""
-        )
-        automaticUpdatesItem.target = self
-        menu.insertItem(automaticUpdatesItem, at: menu.numberOfItems - 1)
+        menu.addItem(updateItem)
+        menu.addItem(.separator())
+        let quitItem = NSMenuItem(title: "退出 MouseBridge", action: #selector(quit), keyEquivalent: "q")
+        quitItem.target = self
+        menu.addItem(quitItem)
         statusItem.menu = menu
     }
 
-    @objc private func toggleAutomaticUpdates() {
-        updaterController.updater.automaticallyChecksForUpdates.toggle()
+    private func refreshMenuStatus() {
+        let name = currentDeviceName ?? "MouseBridge"
+        let state = !isEnabled ? "已暂停" : (currentInputStatus?.ready == true ? "运行中" : "需要设置")
+        connectionItem?.title = "\(name) · \(state)"
+        connectionItem?.toolTip = currentInputStatus?.text
+        statusItem?.button?.toolTip = "MouseBridge · \(state)"
+    }
+
+    private func refreshUpdateSettings() {
+        settingsWindow?.configureUpdates(
+            automaticChecks: updaterController.updater.automaticallyChecksForUpdates,
+            canCheck: updaterController.updater.canCheckForUpdates
+        )
     }
 
     @objc private func openSettings() {
         if settingsWindow == nil {
             let controller = SettingsWindowController()
+            controller.onCheckForUpdates = { [weak self] in
+                guard let self, self.updaterController.updater.canCheckForUpdates else { return }
+                self.updaterController.checkForUpdates(nil)
+            }
+            controller.onAutomaticUpdatesChanged = { [weak self] enabled in
+                self?.updaterController.updater.automaticallyChecksForUpdates = enabled
+            }
+            controller.onAboutRequested = { [weak self] in self?.showAbout() }
             controller.onDPIApplyRequested = { [weak self] in
                 guard let self else { return }
                 self.applyConfiguredDPI(self.config.primaryDPI, reason: "manual retry")
@@ -257,6 +276,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
             }
             settingsWindow = controller
         }
+        refreshUpdateSettings()
         settingsWindow?.showWindow(nil)
         NSApp.activate(ignoringOtherApps: true)
     }
@@ -265,6 +285,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         isEnabled.toggle()
         multitouch.setAppEnabled(isEnabled)
         toggleItem.title = isEnabled ? "暂停映射" : "恢复映射"
+        refreshMenuStatus()
     }
 
     @objc private func showAbout() {
@@ -288,13 +309,4 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         NSApp.terminate(nil)
     }
 
-}
-
-extension AppDelegate: NSMenuItemValidation {
-    func validateMenuItem(_ menuItem: NSMenuItem) -> Bool {
-        if menuItem.action == #selector(toggleAutomaticUpdates) {
-            menuItem.state = updaterController.updater.automaticallyChecksForUpdates ? .on : .off
-        }
-        return true
-    }
 }

@@ -1,0 +1,45 @@
+name: Native settings preview
+
+on:
+  push:
+    branches: [feat/settings-layout]
+    paths: ['Sources/**', 'Tests/MouseBridgeTests/SettingsUITests.swift', '.github/workflows/ui-preview.yml']
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+concurrency:
+  group: settings-preview
+  cancel-in-progress: true
+
+jobs:
+  preview:
+    runs-on: macos-15
+    steps:
+      - uses: actions/checkout@v4
+      - name: Exercise native controls and render synthetic preview data
+        env:
+          MOUSEBRIDGE_PREVIEW_DIR: ${{ runner.temp }}/settings-preview
+        run: swift test --filter SettingsUITests
+      - name: Save screenshots in isolated preview branch
+        env:
+          PREVIEW_DIR: ${{ runner.temp }}/settings-preview
+        run: |
+          set -euo pipefail
+          preview_branch=previews/settings-layout
+          if git ls-remote --exit-code --heads origin "$preview_branch" >/dev/null; then
+            git fetch origin "$preview_branch"
+            git switch -C "$preview_branch" FETCH_HEAD
+          else
+            git switch --orphan "$preview_branch"
+            git rm -rq --cached .
+          fi
+          mkdir -p previews
+          cp "$PREVIEW_DIR"/*.png previews/
+          git add previews/*.png
+          if git diff --cached --quiet; then exit 0; fi
+          git config user.name 'MouseBridge preview'
+          git config user.email 'mousebridge@users.noreply.github.com'
+          git commit -m 'Render native settings previews with synthetic data'
+          git push origin "HEAD:refs/heads/$preview_branch"
