@@ -9,7 +9,7 @@ MouseBridge 是一个采用 GPL-3.0-or-later 的轻量原生 macOS 输入工具�
 项目有意通过小型 AppKit 界面、带版本的 JSON 配置文件和 CLI 暴露底层能力，方便普通
 用户、脚本以及 Codex 等编码代理继续开发，而不必先理解或替换一个庞大的框架。
 
-[下载最新版本](https://github.com/gmch1/mousebridge-macos/releases)
+[下载最新版本](https://github.com/gmch1/mousebridge-releases/releases)
 
 ## 设置界面
 
@@ -44,6 +44,7 @@ MouseBridge 并不打算复刻 Logitech Options+ 的全部功能。除专注的�
 - 可从菜单栏暂停或恢复全部映射，无需退出应用。
 - 脚本或编码代理修改 JSON 后自动重新加载配置。
 - 通过 `SMAppService` 设置登录时启动。
+- 菜单栏手动检查更新，或每天自动检查；更新包与清单使用签名验证，安装前由用户确认。
 - 将诊断日志写入 `~/Library/Logs/MouseBridge.log`。
 
 ## 已测试硬件与环境
@@ -70,8 +71,10 @@ M750 保留原有传输方式，本次尚未使用该型号重新进行 0.2.3 �
 
 ## 安装
 
-从 [GitHub Releases](https://github.com/gmch1/mousebridge-macos/releases) 下载 ZIP，
+从 [GitHub Releases](https://github.com/gmch1/mousebridge-releases/releases) 下载 ZIP，
 解压后把 `MouseBridge.app` 移动到 `/Applications`。
+
+0.2.4 及更早版本需要先手动安装一次 0.2.5，之后可使用菜单栏“检查更新…”。
 
 标记为 **Pre-release** 的版本使用 ad-hoc 签名，Gatekeeper 可能要求手动批准。经过
 Developer ID 签名和 Apple 公证的构建会发布为普通 Release。

@@ -12,7 +12,7 @@ on:
         type: string
 
 concurrency:
-  group: release-${{ inputs.tag || github.ref_name }}
+  group: release-publication
   cancel-in-progress: false
 
 permissions:
@@ -45,6 +45,25 @@ jobs:
             exit 1
           fi
           print "version=$tag_version" >> "$GITHUB_OUTPUT"
+          build_number=$(python3 - "$tag_version" <<'PY'
+          import sys
+          major, minor, patch = map(int, sys.argv[1].split('.'))
+          assert minor <= 999 and patch <= 999
+          print(major * 1000000 + minor * 1000 + patch)
+          PY
+          )
+          plist_build=$(/usr/libexec/PlistBuddy -c 'Print :CFBundleVersion' Info.plist)
+          [[ "$plist_build" == "$build_number" ]] || { print -u2 'Info.plist build number does not match version'; exit 1; }
+          print "build=$build_number" >> "$GITHUB_OUTPUT"
+
+      - name: Check update publication credentials
+        env:
+          SPARKLE_PRIVATE_KEY: ${{ secrets.SPARKLE_PRIVATE_KEY }}
+          RELEASES_DEPLOY_KEY: ${{ secrets.RELEASES_DEPLOY_KEY }}
+        run: test -n "$SPARKLE_PRIVATE_KEY" && test -n "$RELEASES_DEPLOY_KEY"
+
+      - name: Test public payload validation
+        run: python3 -m unittest discover -s Tests -p 'test_*.py'
 
       - name: Prepare Apple signing identity
         id: signing
@@ -81,14 +100,15 @@ jobs:
       - name: Test and build app
         env:
           RELEASE_VERSION: ${{ steps.version.outputs.version }}
+          BUILD_NUMBER: ${{ steps.version.outputs.build }}
           SIGN_IDENTITY: ${{ steps.signing.outputs.identity }}
         shell: zsh {0}
         run: |
           set -euo pipefail
           if [[ "${{ steps.signing.outputs.signed }}" == "true" ]]; then
-            VERSION="$RELEASE_VERSION" BUILD_NUMBER="$GITHUB_RUN_NUMBER" SIGN_IDENTITY="$SIGN_IDENTITY" zsh build-app.sh
+            VERSION="$RELEASE_VERSION" SIGN_IDENTITY="$SIGN_IDENTITY" zsh build-app.sh
           else
-            VERSION="$RELEASE_VERSION" BUILD_NUMBER="$GITHUB_RUN_NUMBER" zsh build-app.sh
+            VERSION="$RELEASE_VERSION" zsh build-app.sh
           fi
 
       - name: Notarize signed app
@@ -124,6 +144,18 @@ jobs:
           shasum -a 256 "$asset" > "$asset.sha256"
           print "asset=$asset" >> "$GITHUB_OUTPUT"
 
+      - name: Sign and audit public release payload
+        env:
+          SPARKLE_PRIVATE_KEY: ${{ secrets.SPARKLE_PRIVATE_KEY }}
+          RELEASE_VERSION: ${{ steps.version.outputs.version }}
+          ASSET: ${{ steps.package.outputs.asset }}
+          SIGNED: ${{ steps.signing.outputs.signed }}
+        shell: zsh {0}
+        run: |
+          set -euo pipefail
+          zsh scripts/generate-appcast.sh "dist/$ASSET" "https://github.com/gmch1/mousebridge-releases/releases/download/$RELEASE_TAG/"
+          python3 scripts/stage-public-release.py "$RELEASE_VERSION" "$SIGNED"
+
       # This is a secondary CI copy. Release assets are uploaded independently
       # below, so an Actions storage quota must not block distribution.
       - name: Archive CI artifacts (optional)
@@ -131,9 +163,7 @@ jobs:
         continue-on-error: true
         with:
           name: MouseBridge-v${{ steps.version.outputs.version }}-macOS
-          path: |
-            dist/${{ steps.package.outputs.asset }}
-            dist/${{ steps.package.outputs.asset }}.sha256
+          path: dist/public-release/
 
       - name: Publish GitHub Release
         env:
@@ -144,25 +174,7 @@ jobs:
         shell: zsh {0}
         run: |
           set -euo pipefail
-          notes="$RUNNER_TEMP/release-notes.md"
-          {
-            print "MouseBridge v$RELEASE_VERSION"
-            print
-            print 'Native macOS button mapping, trackpad multi-finger shortcuts, mouse-only scroll control, and Logitech M750 / MX Master 3S hardware DPI configuration.'
-            print
-            if [[ "$SIGNED" == "true" ]]; then
-              print 'This build is Developer ID signed and notarized by Apple.'
-            else
-              print '> **Development preview:** Apple signing secrets are not configured, so this build uses an ad-hoc signature and is published as a pre-release. macOS Gatekeeper may require manual approval.'
-            fi
-            print
-            print 'Verify the download with the attached `.sha256` file.'
-            print
-            print 'License: GPL-3.0-or-later. Corresponding source is available from the source archives attached to this Release.'
-            print
-            print '### Changes'
-            sed -n "/^## $RELEASE_VERSION /,/^## /p" CHANGELOG.md | sed '$d'
-          } > "$notes"
+          notes="$GITHUB_WORKSPACE/dist/public-release/notes.md"
 
           prerelease=()
           if [[ "$SIGNED" != "true" ]]; then
@@ -171,7 +183,18 @@ jobs:
           gh release create "$RELEASE_TAG" \
             "dist/$ASSET" \
             "dist/$ASSET.sha256" \
+            "dist/public-release/MouseBridge-v$RELEASE_VERSION-source.zip" \
+            "dist/public-release/MouseBridge-v$RELEASE_VERSION-source.zip.sha256" \
+            "dist/appcast.xml" \
+            "dist/public-release/release.json" \
+            "dist/public-release/notes.md" \
             --verify-tag \
             --title "MouseBridge v$RELEASE_VERSION" \
             --notes-file "$notes" \
             "${prerelease[@]}"
+
+      - name: Deliver audited files to public download repository
+        env:
+          GH_TOKEN: ${{ github.token }}
+          RELEASES_DEPLOY_KEY: ${{ secrets.RELEASES_DEPLOY_KEY }}
+        run: zsh scripts/deliver-public-release.sh "$GITHUB_WORKSPACE/dist/public-release"

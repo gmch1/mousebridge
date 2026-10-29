@@ -13,7 +13,7 @@ AppKit UI, a versioned JSON file, and a CLI. This makes it practical for users,
 scripts, and coding agents such as Codex to extend without first replacing a
 large framework.
 
-[Download the latest release](https://github.com/gmch1/mousebridge-macos/releases)
+[Download the latest release](https://github.com/gmch1/mousebridge-releases/releases)
 
 ## Settings preview
 
@@ -55,6 +55,8 @@ reporting, or Logitech cameras and keyboards.
 - Pause and resume all mappings from the menu bar without quitting the app.
 - Reload JSON configuration after scripts or coding agents edit it.
 - Start at login through `SMAppService`.
+- Check for updates from the menu bar or automatically once a day using Sparkle.
+  Downloads and the update feed are signed; installation requires your confirmation.
 - Write local diagnostics to `~/Library/Logs/MouseBridge.log`.
 
 ## Tested hardware and environment
@@ -86,7 +88,9 @@ The settings window links directly to the relevant System Settings panes.
 
 ## Installation
 
-Download the ZIP from [GitHub Releases](https://github.com/gmch1/mousebridge-macos/releases),
+Users of 0.2.4 or earlier must install 0.2.5 manually once to enable in-app updates.
+
+Download the ZIP from [GitHub Releases](https://github.com/gmch1/mousebridge-releases/releases),
 extract it, and move `MouseBridge.app` to `/Applications`.
 
 Releases labeled **Pre-release** are ad-hoc signed and may require manual

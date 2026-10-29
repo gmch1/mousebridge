@@ -279,7 +279,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         alert.addButton(withTitle: "好")
         alert.addButton(withTitle: "查看源码")
         if alert.runModal() == .alertSecondButtonReturn,
-           let url = URL(string: "https://github.com/gmch1/mousebridge-macos") {
+           let url = URL(string: "https://github.com/gmch1/mousebridge-releases/releases") {
             NSWorkspace.shared.open(url)
         }
     }

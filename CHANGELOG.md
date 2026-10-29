@@ -1,13 +1,14 @@
 # Changelog
 
-## Unreleased
+## 0.2.5 — 2026-10-29
 
 - Integrate Sparkle 2.9.4 with menu-bar update checks and a daily automatic-check
   toggle. Installation uses Sparkle's download, signature verification and restart UI.
 - Bundle and sign the updater framework and helpers, and verify signed update
   archives and feeds in CI.
-- Update distribution is not configured yet; the current source repository is
-  private, so its Release URLs cannot serve anonymous updater requests.
+- Publish verified update archives and a signed rolling feed through the public
+  download repository, without exposing credentials or private repository history.
+- Use version-derived build numbers so update ordering is stable across workflow reruns.
 
 ## 0.2.4 — 2026-10-29
 

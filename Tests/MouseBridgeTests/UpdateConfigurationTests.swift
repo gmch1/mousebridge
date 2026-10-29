@@ -12,6 +12,8 @@ final class UpdateConfigurationTests: XCTestCase {
         let info = try XCTUnwrap(PropertyListSerialization.propertyList(from: data, format: nil) as? [String: Any])
         let feed = try XCTUnwrap(URL(string: try XCTUnwrap(info["SUFeedURL"] as? String)))
         XCTAssertEqual(feed.scheme, "https")
+        XCTAssertEqual(feed.absoluteString,
+                       "https://github.com/gmch1/mousebridge-releases/releases/download/appcast/appcast.xml")
         XCTAssertNil(feed.user)
         XCTAssertNil(feed.password)
         let key = try XCTUnwrap(Data(base64Encoded: try XCTUnwrap(info["SUPublicEDKey"] as? String)))

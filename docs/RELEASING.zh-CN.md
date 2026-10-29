@@ -2,9 +2,9 @@
 
 [English](RELEASING.md) | 简体中文
 
-## Sparkle 更新接入（开发中）
+## Sparkle 更新与公开分发
 
-开发分支已集成 Sparkle 2.9.4，在菜单栏提供“检查更新…”和“自动检查更新”，默认每天
+从 0.2.5 起集成 Sparkle 2.9.4，在菜单栏提供“检查更新…”和“自动检查更新”，默认每天
 检查一次；下载和安装仍由用户在 Sparkle 窗口中确认。`v0.2.4` 不包含更新功能，首次使用
 更新功能的版本仍需手动安装。
 
@@ -16,10 +16,18 @@
 生成并验证归档及清单签名，并检查下载 URL、长度、构建号、版本和最低系统要求与应用包
 一致。常规 CI 验证这条链路，但不会发布或更新下载源。
 
-**尚未接通分发：**当前源码仓库为私有仓库，应用无法匿名读取其 Release。必须先确定
-可访问的更新分发源，配置 `SUFeedURL`、安装包地址及发布流程，再发布包含更新功能的
-版本。不能把 GitHub 访问令牌写入应用。发布时必须先上传版本化安装包，再更新滚动清单，
-并保证 `CFBundleVersion` 单调递增。
+公开下载仓库为 `gmch1/mousebridge-releases`，客户端读取其 `appcast` Release 中的
+签名清单。私有源码仓库保留开发历史，公开 Release 另外附上构建所需的干净源码快照。
+`scripts/stage-public-release.py` 只导出指定的已跟踪文件，扫描安装包和源码包中的
+凭据、个人路径及本地配置；扫描成功才允许交付。扫描不会输出疑似秘密的值。
+
+私有仓库的 `RELEASES_DEPLOY_KEY` secret 只能向下载仓库推送。发布流水线将审核后的
+7 个发布文件写入下载仓库 `incoming/`，该仓库自己的 Actions 验证 Ed25519 签名后先
+发布版本化安装包，再更新滚动清单。它不需要访问私有仓库，也不保存个人 GitHub 令牌。
+应用同样不包含 GitHub 访问令牌。
+
+`CFBundleVersion` 固定为 `major × 1000000 + minor × 1000 + patch`（minor、patch
+不超过 999）。例如 `0.2.5` 对应 `2005`；重新运行工作流不会改变版本顺序。
 
 发布流水线由语义化版本 tag 触发。Tag 必须与 `Info.plist` 中的
 `CFBundleShortVersionString` 完全一致。
@@ -30,8 +38,8 @@
 Pre-release：
 
 ```bash
-git tag -a v0.2.1 -m "MouseBridge v0.2.1"
-git push origin v0.2.1
+git tag -a v0.2.5 -m "MouseBridge v0.2.5"
+git push origin v0.2.5
 ```
 
 ## 签名并公证的正式版本
@@ -52,7 +60,8 @@ git push origin v0.2.1
 失败时，Release 都不会创建。
 
 应用 ZIP 还必须包含 GPL-3.0、上游许可证与 NOTICE、版权信息和对应源码获取方式。
-GitHub 会在同一 tag 的二进制文件旁提供自动生成的源码归档。
+完整对应源码以显式的 `MouseBridge-v<版本>-source.zip` 附件提供；公开下载仓库自动
+生成的源码归档不是应用源码。
 
 ## 重试已有标签的发布
 
@@ -65,3 +74,8 @@ gh workflow run release.yml --ref main -f tag=v0.2.3
 手动发布会校验 tag 与检出的 `Info.plist` 一致，不移动标签。构建、签名、公证、打包和
 Release 上传仍必须成功。Actions artifact 只是一份可选 CI 备份；其存储配额不足不会阻止
 上传 Release 附件。已存在的 Release 不会被此工作流覆盖。
+
+若私有 Release 已成功而公开交付失败，先从私有 Release 下载全部附件到空目录，然后
+使用现有发布部署密钥运行 `scripts/deliver-public-release.sh <目录>`，交付原来的已签名
+文件；不要重新构建或覆盖已有版本。若公开仓库已收到文件，可重跑其 Publish 工作流。
+公开发布允许相同文件的重试，但拒绝修改已有版本，也不会把滚动清单降级。
