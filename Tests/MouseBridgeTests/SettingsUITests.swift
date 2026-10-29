@@ -46,10 +46,6 @@ final class SettingsUITests: XCTestCase {
             controller.onAutomaticUpdatesChanged = { _ in }
             controller.configureUpdates(automaticChecks: true, canCheck: true)
             let root = try XCTUnwrap(window.contentView)
-            // XCTest's host bundle reports the Xcode version, not the app version.
-            for label in Self.descendants(root).compactMap({ $0 as? NSTextField }) where label.stringValue.hasPrefix("版本 ") {
-                label.stringValue = "版本 0.2.5"
-            }
             let picker = try XCTUnwrap(Self.descendants(root).compactMap { $0 as? NSSegmentedControl }.first)
             let tabs = try XCTUnwrap(Self.descendants(root).compactMap { $0 as? NSTabView }.first)
             window.orderFront(nil)
@@ -76,6 +72,10 @@ final class SettingsUITests: XCTestCase {
                     XCTAssertEqual(action.stringValue, "option+shift+left click")
                     if size.width == 680 {
                         action.stringValue = "cmd+left click"
+                        // XCTest's bundle reports Xcode's version, so use sample data.
+                        for label in Self.descendants(root).compactMap({ $0 as? NSTextField }) where label.stringValue.hasPrefix("版本 ") {
+                            label.stringValue = "版本 0.2.5"
+                        }
                         root.layoutSubtreeIfNeeded()
                         try Self.snapshot(root, name: ["mouse", "trackpad", "general"][index])
                         action.stringValue = "option+shift+left click"
@@ -97,6 +97,9 @@ final class SettingsUITests: XCTestCase {
         guard let directory = ProcessInfo.processInfo.environment["MOUSEBRIDGE_PREVIEW_DIR"] else { return }
         let url = URL(fileURLWithPath: directory, isDirectory: true)
         try FileManager.default.createDirectory(at: url, withIntermediateDirectories: true)
+        for child in descendants(view) { child.needsDisplay = true }
+        view.needsDisplay = true
+        view.displayIfNeeded()
         let bitmap = try XCTUnwrap(view.bitmapImageRepForCachingDisplay(in: view.bounds))
         view.cacheDisplay(in: view.bounds, to: bitmap)
         // cacheDisplay captures content only; the window's background is outside
@@ -113,7 +116,9 @@ final class SettingsUITests: XCTestCase {
         view.effectiveAppearance.performAsCurrentDrawingAppearance {
             NSColor.windowBackgroundColor.setFill()
             NSRect(origin: .zero, size: view.bounds.size).fill()
-            bitmap.draw(in: NSRect(origin: .zero, size: view.bounds.size))
+            bitmap.draw(in: NSRect(origin: .zero, size: view.bounds.size),
+                        from: .zero, operation: .sourceOver, fraction: 1,
+                        respectFlipped: false, hints: nil)
         }
         let png = try XCTUnwrap(output.representation(using: .png, properties: [:]))
         try png.write(to: url.appendingPathComponent(name + ".png"))
