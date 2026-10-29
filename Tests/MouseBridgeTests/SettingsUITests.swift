@@ -71,7 +71,10 @@ final class SettingsUITests: XCTestCase {
                     }
                     XCTAssertEqual(action.stringValue, "option+shift+left click")
                     if size.width == 680 {
+                        action.stringValue = "cmd+left click"
+                        root.layoutSubtreeIfNeeded()
                         try Self.snapshot(root, name: ["mouse", "trackpad", "general"][index])
+                        action.stringValue = "option+shift+left click"
                     }
                 }
             }

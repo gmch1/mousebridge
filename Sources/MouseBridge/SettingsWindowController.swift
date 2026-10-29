@@ -116,6 +116,11 @@ final class SettingsWindowController: NSWindowController {
         updateButton.isEnabled = canCheck && onCheckForUpdates != nil
     }
 
+    func showGeneralSettings() {
+        sectionPicker.selectedSegment = 2
+        sectionChanged()
+    }
+
     private func buildUI() {
         guard let content = window?.contentView else { return }
         let title = NSTextField(labelWithString: "MouseBridge")

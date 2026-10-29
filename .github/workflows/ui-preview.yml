@@ -33,7 +33,6 @@ jobs:
             git switch -C "$preview_branch" FETCH_HEAD
           else
             git switch --orphan "$preview_branch"
-            git rm -rq --cached .
           fi
           mkdir -p previews
           cp "$PREVIEW_DIR"/*.png previews/

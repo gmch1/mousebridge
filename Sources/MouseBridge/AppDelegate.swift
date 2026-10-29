@@ -273,6 +273,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
                     accessibilityGranted: currentPermissionStatus.accessibility,
                     inputMonitoringGranted: currentPermissionStatus.inputMonitoring
                 )
+                if !currentPermissionStatus.accessibility { controller.showGeneralSettings() }
             }
             settingsWindow = controller
         }

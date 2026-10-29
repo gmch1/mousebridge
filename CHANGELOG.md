@@ -1,5 +1,14 @@
 # Changelog
 
+## Unreleased
+
+- Group settings into Mouse, Trackpad and General pages with native cards,
+  scrollable content and a resizable window.
+- Offer readable action presets while preserving custom shortcut strings.
+- Simplify the menu to device status, Settings, Pause, Check for Updates and Quit;
+  move automatic update preferences, permission details and About into General.
+- Open General on first settings access when Accessibility permission is missing.
+
 ## 0.2.5 — 2026-10-29
 
 - Integrate Sparkle 2.9.4 with menu-bar update checks and a daily automatic-check
