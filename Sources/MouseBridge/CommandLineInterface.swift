@@ -119,6 +119,8 @@ enum CommandLineInterface {
             case "middle": config.middleAction = value
             case "back": config.backAction = value
             case "forward": config.forwardAction = value
+            case "horizontal-left": config.horizontalLeftAction = value
+            case "horizontal-right": config.horizontalRightAction = value
             case "trackpad-action": config.trackpadAction = value
             case "trackpad-enabled":
                 guard let parsed = parseBool(value) else { return fail("布尔值应为 true/false", code: 2) }
@@ -153,7 +155,7 @@ enum CommandLineInterface {
             default:
                 return fail("未知配置项：\(key)", code: 2)
             }
-            guard [config.middleAction, config.backAction, config.forwardAction, config.trackpadAction].allSatisfy(ShortcutExecutor.isValid) else {
+            guard [config.middleAction, config.backAction, config.forwardAction, config.horizontalLeftAction, config.horizontalRightAction, config.trackpadAction].allSatisfy(ShortcutExecutor.isValid) else {
                 return fail("快捷键格式无效，请使用 cmd+r 或 cmd+left click", code: 2)
             }
             do {
@@ -187,6 +189,7 @@ enum CommandLineInterface {
           MouseBridge config path
           MouseBridge config get
           MouseBridge config set middle|back|forward <shortcut|none>
+          MouseBridge config set horizontal-left|horizontal-right <shortcut|none>
           MouseBridge config set trackpad-action <shortcut|none>
           MouseBridge config set trackpad-enabled|trackpad-tap|trackpad-allow-more <true|false>
           MouseBridge config set trackpad-fingers <2-5>

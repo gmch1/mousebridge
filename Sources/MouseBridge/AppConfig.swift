@@ -4,12 +4,14 @@ import Darwin
 import Foundation
 
 struct AppConfig: Codable, Equatable, Sendable {
-    static let currentSchemaVersion = 3
+    static let currentSchemaVersion = 4
 
     var schemaVersion = Self.currentSchemaVersion
     var middleAction = ""
     var backAction = "cmd+r"
     var forwardAction = "cmd+w"
+    var horizontalLeftAction = ""
+    var horizontalRightAction = ""
     var reverseVerticalScroll = false
     var reverseHorizontalScroll = false
     var scrollLines = 0
@@ -26,6 +28,8 @@ struct AppConfig: Codable, Equatable, Sendable {
         middleAction: String = "",
         backAction: String = "cmd+r",
         forwardAction: String = "cmd+w",
+        horizontalLeftAction: String = "",
+        horizontalRightAction: String = "",
         reverseVerticalScroll: Bool = false,
         reverseHorizontalScroll: Bool = false,
         scrollLines: Int = 0,
@@ -41,6 +45,8 @@ struct AppConfig: Codable, Equatable, Sendable {
         self.middleAction = middleAction
         self.backAction = backAction
         self.forwardAction = forwardAction
+        self.horizontalLeftAction = horizontalLeftAction
+        self.horizontalRightAction = horizontalRightAction
         self.reverseVerticalScroll = reverseVerticalScroll
         self.reverseHorizontalScroll = reverseHorizontalScroll
         self.scrollLines = scrollLines
@@ -62,6 +68,8 @@ struct AppConfig: Codable, Equatable, Sendable {
         trackpadFingerCount = min(5, max(2, trackpadFingerCount))
         trackpadTapMaxMilliseconds = min(1_000, max(50, trackpadTapMaxMilliseconds))
         trackpadTapMaxMovement = min(0.5, max(0.001, trackpadTapMaxMovement))
+        horizontalLeftAction = Self.normalizeAction(horizontalLeftAction)
+        horizontalRightAction = Self.normalizeAction(horizontalRightAction)
         middleAction = Self.normalizeAction(middleAction)
         backAction = Self.normalizeAction(backAction)
         forwardAction = Self.normalizeAction(forwardAction)
@@ -79,6 +87,7 @@ struct AppConfig: Codable, Equatable, Sendable {
     private enum CodingKeys: String, CodingKey {
         case schemaVersion
         case middleAction, backAction, forwardAction
+        case horizontalLeftAction, horizontalRightAction
         case reverseVerticalScroll, reverseHorizontalScroll, scrollLines
         case primaryDPI
         case trackpadGestureEnabled, trackpadFingerCount, trackpadAction
@@ -92,6 +101,8 @@ struct AppConfig: Codable, Equatable, Sendable {
         middleAction = try values.decodeIfPresent(String.self, forKey: .middleAction) ?? ""
         backAction = try values.decodeIfPresent(String.self, forKey: .backAction) ?? "cmd+r"
         forwardAction = try values.decodeIfPresent(String.self, forKey: .forwardAction) ?? "cmd+w"
+        horizontalLeftAction = try values.decodeIfPresent(String.self, forKey: .horizontalLeftAction) ?? ""
+        horizontalRightAction = try values.decodeIfPresent(String.self, forKey: .horizontalRightAction) ?? ""
         reverseVerticalScroll = try values.decodeIfPresent(Bool.self, forKey: .reverseVerticalScroll) ?? false
         reverseHorizontalScroll = try values.decodeIfPresent(Bool.self, forKey: .reverseHorizontalScroll) ?? false
         scrollLines = try values.decodeIfPresent(Int.self, forKey: .scrollLines) ?? 0
@@ -162,7 +173,7 @@ final class ConfigStore {
             }
             if FileManager.default.fileExists(atPath: fileURL.path) {
                 config = try Self.readConfig(at: fileURL)
-                // Rewrite successfully decoded legacy schemas in canonical v3
+                // Rewrite successfully decoded legacy schemas in canonical v4
                 // form so removed keys do not linger indefinitely.
                 try config.prettyJSONData().write(to: fileURL, options: .atomic)
             } else {

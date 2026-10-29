@@ -114,7 +114,7 @@ final class ConfigTests: XCTestCase {
             )
             let decoded = try JSONDecoder().decode(AppConfig.self, from: original.prettyJSONData())
             XCTAssertEqual(decoded, original)
-            XCTAssertEqual(decoded.schemaVersion, 3)
+            XCTAssertEqual(decoded.schemaVersion, AppConfig.currentSchemaVersion)
         }
     }
 

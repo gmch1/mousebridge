@@ -32,7 +32,7 @@ final class SettingsUITests: XCTestCase {
         try await MainActor.run {
             _ = NSApplication.shared
             let controller = SettingsWindowController(initialConfig: AppConfig(
-                middleAction: "cmd+left click", reverseVerticalScroll: true, scrollLines: 4,
+                middleAction: "cmd+left click", horizontalLeftAction: "ctrl+shift+tab", horizontalRightAction: "ctrl+tab", reverseVerticalScroll: true, scrollLines: 4,
                 primaryDPI: 2150, trackpadGestureEnabled: true, trackpadFingerCount: 4
             ))
             let window = try XCTUnwrap(controller.window)
@@ -50,9 +50,31 @@ final class SettingsUITests: XCTestCase {
             let tabs = try XCTUnwrap(Self.descendants(root).compactMap { $0 as? NSTabView }.first)
             window.orderFront(nil)
             root.layoutSubtreeIfNeeded()
-            let action = try XCTUnwrap(Self.descendants(root).compactMap { $0 as? ShortcutActionField }.first)
+            let mapping = try XCTUnwrap(Self.descendants(root).compactMap { $0 as? MouseMappingView }.first)
+            let action = mapping.middleField
+            mapping.horizontalRightField.stringValue = "option+right"
+            for control in MouseMappingView.Control.allCases {
+                mapping.controlPicker.selectItem(at: control.rawValue)
+                NSApp.sendAction(mapping.controlPicker.action!, to: mapping.controlPicker.target, from: mapping.controlPicker)
+                XCTAssertEqual(mapping.selectedControl, control)
+            }
+            // Hotspots are native buttons, so mouse and keyboard activation share a path.
+            let hotspot = try XCTUnwrap(Self.descendants(mapping).compactMap { $0 as? NSButton }.first { $0.toolTip == "滚轮中键" })
+            hotspot.performClick(nil)
+            XCTAssertEqual(mapping.selectedControl, .middle)
+            XCTAssertEqual(mapping.horizontalRightField.stringValue, "option+right")
+            mapping.horizontalRightField.stringValue = "ctrl+tab"
+            mapping.select(.horizontal)
+            XCTAssertEqual(mapping.wheelPresetPicker.titleOfSelectedItem, "上一个 / 下一个标签页")
+            mapping.wheelPresetPicker.selectItem(withTitle: "撤销 / 重做")
+            NSApp.sendAction(mapping.wheelPresetPicker.action!, to: mapping.wheelPresetPicker.target, from: mapping.wheelPresetPicker)
+            XCTAssertEqual(mapping.horizontalLeftField.stringValue, "cmd+z")
+            XCTAssertEqual(mapping.horizontalRightField.stringValue, "shift+cmd+z")
+            mapping.horizontalLeftField.stringValue = "ctrl+shift+tab"
+            mapping.horizontalRightField.stringValue = "ctrl+tab"
+            mapping.select(.middle)
             action.stringValue = "option+shift+left click"
-            for size in [NSSize(width: 680, height: 680), NSSize(width: 620, height: 560)] {
+            for size in [NSSize(width: 820, height: 800), NSSize(width: 720, height: 620)] {
                 window.setContentSize(size)
                 for index in 0..<3 {
                     picker.selectedSegment = index
@@ -69,8 +91,21 @@ final class SettingsUITests: XCTestCase {
                         XCTAssertGreaterThanOrEqual(frame.minX, -1, "\(type(of: control)) clipped on left")
                         XCTAssertLessThanOrEqual(frame.maxX, document.bounds.width + 1, "\(type(of: control)) clipped on right")
                     }
+                    if index == 0 {
+                        for control in MouseMappingView.Control.allCases {
+                            mapping.select(control)
+                            root.layoutSubtreeIfNeeded()
+                            for field in Self.descendants(document).compactMap({ $0 as? NSControl }) where !field.isHiddenOrHasHiddenAncestor {
+                                let frame = document.convert(field.bounds, from: field)
+                                XCTAssertGreaterThanOrEqual(frame.minX, -1)
+                                XCTAssertLessThanOrEqual(frame.maxX, document.bounds.width + 1)
+                            }
+                        }
+                        if size.width == 820 { try Self.snapshot(root, name: "horizontal") }
+                        mapping.select(.middle)
+                    }
                     XCTAssertEqual(action.stringValue, "option+shift+left click")
-                    if size.width == 680 {
+                    if size.width == 820 {
                         action.stringValue = "cmd+left click"
                         // XCTest's bundle reports Xcode's version, so use sample data.
                         for label in Self.descendants(root).compactMap({ $0 as? NSTextField }) where label.stringValue.hasPrefix("版本 ") {
@@ -82,10 +117,15 @@ final class SettingsUITests: XCTestCase {
                     }
                 }
             }
-            window.setContentSize(NSSize(width: 680, height: 680))
+            window.setContentSize(NSSize(width: 820, height: 800))
             window.appearance = NSAppearance(named: .darkAqua)
             root.layoutSubtreeIfNeeded()
             try Self.snapshot(root, name: "general-dark")
+            picker.selectedSegment = 0
+            NSApp.sendAction(picker.action!, to: picker.target, from: picker)
+            mapping.select(.horizontal)
+            root.layoutSubtreeIfNeeded()
+            try Self.snapshot(root, name: "mouse-dark")
         }
     }
 

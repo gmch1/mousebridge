@@ -4,9 +4,10 @@ import AppKit
 
 @MainActor
 final class SettingsWindowController: NSWindowController {
-    private let middleField = ShortcutActionField(label: "滚轮中键")
-    private let backField = ShortcutActionField(label: "后退侧键")
-    private let forwardField = ShortcutActionField(label: "前进侧键")
+    private let mouseMapping = MouseMappingView()
+    private var middleField: ShortcutActionField { mouseMapping.middleField }
+    private var backField: ShortcutActionField { mouseMapping.backField }
+    private var forwardField: ShortcutActionField { mouseMapping.forwardField }
     private let reverseVertical = NSButton(checkboxWithTitle: "反向垂直滚动（仅鼠标）", target: nil, action: nil)
     private let reverseHorizontal = NSButton(checkboxWithTitle: "反向水平滚动（仅鼠标）", target: nil, action: nil)
     private let scrollLinesSlider = NSSlider(value: 0, minValue: 0, maxValue: 20, target: nil, action: nil)
@@ -38,7 +39,7 @@ final class SettingsWindowController: NSWindowController {
 
     init(initialConfig: AppConfig? = nil) {
         let window = NSWindow(
-            contentRect: NSRect(x: 0, y: 0, width: 680, height: 680),
+            contentRect: NSRect(x: 0, y: 0, width: 820, height: 800),
             styleMask: [.titled, .closable, .miniaturizable, .resizable],
             backing: .buffered,
             defer: false
@@ -46,7 +47,7 @@ final class SettingsWindowController: NSWindowController {
         window.title = "MouseBridge 设置"
         window.center()
         window.isReleasedWhenClosed = false
-        window.contentMinSize = NSSize(width: 620, height: 560)
+        window.contentMinSize = NSSize(width: 720, height: 620)
         super.init(window: window)
         buildUI()
         loadConfig(initialConfig)
@@ -169,12 +170,7 @@ final class SettingsWindowController: NSWindowController {
         updateButton.isEnabled = false
 
         let mousePage = makePage([
-            section("按键", rows: [
-                settingRow("滚轮中键", control: middleField),
-                settingRow("后退侧键", control: backField),
-                settingRow("前进侧键", control: forwardField),
-                helpLabel("选择常用动作，或自定义快捷键。后台打开链接会模拟 ⌘ + 左键点击，具体行为取决于浏览器设置。"),
-            ]),
+            section("按键与横向滚轮", rows: [mouseMapping]),
             section("滚轮", rows: [
                 sliderRow(title: "滚动行数", slider: scrollLinesSlider, value: scrollLinesValue),
                 reverseVertical, reverseHorizontal,
@@ -416,6 +412,8 @@ final class SettingsWindowController: NSWindowController {
         middleField.stringValue = config.middleAction
         backField.stringValue = config.backAction
         forwardField.stringValue = config.forwardAction
+        mouseMapping.horizontalLeftField.stringValue = config.horizontalLeftAction
+        mouseMapping.horizontalRightField.stringValue = config.horizontalRightAction
         trackpadEnabled.state = config.trackpadGestureEnabled ? .on : .off
         trackpadFingerPopup.selectItem(withTag: config.trackpadFingerCount)
         trackpadActionField.stringValue = config.trackpadAction
@@ -464,10 +462,11 @@ final class SettingsWindowController: NSWindowController {
 
     @objc private func saveConfig() {
         window?.makeFirstResponder(nil)
-        let fields = [middleField, backField, forwardField, trackpadActionField]
+        let fields = [middleField, backField, forwardField, mouseMapping.horizontalLeftField, mouseMapping.horizontalRightField, trackpadActionField]
         if let index = fields.firstIndex(where: { !ShortcutExecutor.isValid($0.stringValue) }) {
-            sectionPicker.selectedSegment = index == 3 ? 1 : 0
+            sectionPicker.selectedSegment = index == 5 ? 1 : 0
             sectionChanged()
+            if index < 5 { mouseMapping.select(index < 3 ? MouseMappingView.Control(rawValue: index)! : .horizontal) }
             fields[index].focus()
             messageLabel.textColor = .systemRed
             messageLabel.stringValue = "格式无效，请使用 cmd+r 或 cmd+left click；none=禁用，留空=透传。"
@@ -477,6 +476,8 @@ final class SettingsWindowController: NSWindowController {
         config.middleAction = middleField.stringValue
         config.backAction = backField.stringValue
         config.forwardAction = forwardField.stringValue
+        config.horizontalLeftAction = mouseMapping.horizontalLeftField.stringValue
+        config.horizontalRightAction = mouseMapping.horizontalRightField.stringValue
         config.trackpadGestureEnabled = trackpadEnabled.state == .on
         config.trackpadFingerCount = trackpadFingerPopup.selectedItem?.tag ?? 3
         config.trackpadAction = trackpadActionField.stringValue

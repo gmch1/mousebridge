@@ -24,16 +24,23 @@ final class EventTapController {
     private var buttonEventCount = 0
     private var probeScheduled = false
     private var probeReceived = false
+    private var horizontalMapper = HorizontalScrollMapper()
+    private let actionExecutor: (String, CGPoint) -> Void
+    private let uptime: () -> Double
     var onActivity: ((Int, Int) -> Void)?
 
     init(
         configProvider: @escaping () -> AppConfig,
         enabledProvider: @escaping () -> Bool,
-        trackpadClickHandler: @escaping () -> Bool = { false }
+        trackpadClickHandler: @escaping () -> Bool = { false },
+        actionExecutor: @escaping (String, CGPoint) -> Void = { ShortcutExecutor.execute($0, at: $1) },
+        uptime: @escaping () -> Double = { ProcessInfo.processInfo.systemUptime }
     ) {
         self.configProvider = configProvider
         self.enabledProvider = enabledProvider
         self.trackpadClickHandler = trackpadClickHandler
+        self.actionExecutor = actionExecutor
+        self.uptime = uptime
     }
 
     func start(monitorGestures: Bool) -> Bool {
@@ -123,6 +130,7 @@ final class EventTapController {
     }
 
     func stop() {
+        horizontalMapper.reset()
         if let tap { CGEvent.tapEnable(tap: tap, enable: false) }
         if let gestureTap { CGEvent.tapEnable(tap: gestureTap, enable: false) }
         if let source { CFRunLoopRemoveSource(CFRunLoopGetMain(), source, .commonModes) }
@@ -150,7 +158,10 @@ final class EventTapController {
             DiagnosticLog.shared.writeEvent("shortcut observed type=\(type.rawValue) flags=\(event.flags.rawValue)")
             return Unmanaged.passUnretained(event)
         }
-        guard enabledProvider() else { return Unmanaged.passUnretained(event) }
+        guard enabledProvider() else {
+            horizontalMapper.reset()
+            return Unmanaged.passUnretained(event)
+        }
         let config = configProvider()
 
         if type == .leftMouseDown || type == .rightMouseDown {
@@ -167,7 +178,7 @@ final class EventTapController {
                 let count = nsEvent.touches(matching: .touching, in: nil).count
                 if count >= 2 {
                     touchingCount = max(touchingCount, count)
-                    lastTouchTime = ProcessInfo.processInfo.systemUptime
+                    lastTouchTime = uptime()
                 }
             }
             return Unmanaged.passUnretained(event)
@@ -177,7 +188,7 @@ final class EventTapController {
             scrollEventCount += 1
             reportActivity()
             let continuous = event.getIntegerValueField(.scrollWheelEventIsContinuous) != 0
-            let now = ProcessInfo.processInfo.systemUptime
+            let now = uptime()
             let touchElapsed = now - lastTouchTime
             let touches = touchingCount
             touchingCount = 0
@@ -204,7 +215,10 @@ final class EventTapController {
                 "fixed1=\(event.getDoubleValueField(.scrollWheelEventFixedPtDeltaAxis1)) " +
                 "reverseV=\(config.reverseVerticalScroll) reverseH=\(config.reverseHorizontalScroll)"
             )
-            if isMouse { transformScrollInPlace(event, config: config, continuous: continuous) }
+            if isMouse {
+                if mapHorizontalScroll(event, config: config, now: now) { return nil }
+                transformScrollInPlace(event, config: config, continuous: continuous)
+            }
             return Unmanaged.passUnretained(event)
         }
 
@@ -226,8 +240,33 @@ final class EventTapController {
         }
         DiagnosticLog.shared.writeEvent("mouse button type=\(type.rawValue) button=\(button) action=\(action.isEmpty ? "<passthrough>" : action)")
         guard !action.isEmpty else { return Unmanaged.passUnretained(event) }
-        if type == .otherMouseDown { ShortcutExecutor.execute(action, at: event.location) }
+        if type == .otherMouseDown { actionExecutor(action, event.location) }
         return nil
+    }
+
+    /// Consume only the mapped X axis. Preserve Y/Z in diagonal wheel events.
+    private func mapHorizontalScroll(_ event: CGEvent, config: AppConfig, now: Double) -> Bool {
+        let fixed = event.getDoubleValueField(.scrollWheelEventFixedPtDeltaAxis2)
+        let point = event.getIntegerValueField(.scrollWheelEventPointDeltaAxis2)
+        let axis = event.getIntegerValueField(.scrollWheelEventDeltaAxis2)
+        let delta = fixed != 0 ? fixed : (point != 0 ? Double(point) : Double(axis))
+        guard let decision = horizontalMapper.process(delta: delta, config: config, now: now) else { return false }
+        if let action = decision.action { actionExecutor(action, event.location) }
+        event.setIntegerValueField(.scrollWheelEventDeltaAxis2, value: 0)
+        event.setIntegerValueField(.scrollWheelEventPointDeltaAxis2, value: 0)
+        event.setDoubleValueField(.scrollWheelEventFixedPtDeltaAxis2, value: 0)
+        let spi = ScrollEventSPI.shared
+        if let hid = spi.copyHIDEvent(from: event) {
+            spi.setFloatValue(hid, field: ioHIDEventFieldScrollX, value: 0)
+            spi.releaseHIDEvent(hid)
+        }
+        DiagnosticLog.shared.writeEvent("horizontal mapping delta=\(delta) action=\(decision.action ?? "<suppressed>")")
+        return event.getIntegerValueField(.scrollWheelEventDeltaAxis1) == 0
+            && event.getIntegerValueField(.scrollWheelEventPointDeltaAxis1) == 0
+            && event.getDoubleValueField(.scrollWheelEventFixedPtDeltaAxis1) == 0
+            && event.getIntegerValueField(.scrollWheelEventDeltaAxis3) == 0
+            && event.getIntegerValueField(.scrollWheelEventPointDeltaAxis3) == 0
+            && event.getDoubleValueField(.scrollWheelEventFixedPtDeltaAxis3) == 0
     }
 
     private func transformScrollInPlace(_ event: CGEvent, config: AppConfig, continuous: Bool) {
