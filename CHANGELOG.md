@@ -1,5 +1,14 @@
 # Changelog
 
+## Unreleased
+
+- Integrate Sparkle 2.9.4 with menu-bar update checks and a daily automatic-check
+  toggle. Installation uses Sparkle's download, signature verification and restart UI.
+- Bundle and sign the updater framework and helpers, and verify signed update
+  archives and feeds in CI.
+- Update distribution is not configured yet; the current source repository is
+  private, so its Release URLs cannot serve anonymous updater requests.
+
 ## 0.2.4 — 2026-10-29
 
 - Support modifier-click actions such as `cmd+left click` for opening browser links

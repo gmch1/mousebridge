@@ -2,6 +2,25 @@
 
 [English](RELEASING.md) | 简体中文
 
+## Sparkle 更新接入（开发中）
+
+开发分支已集成 Sparkle 2.9.4，在菜单栏提供“检查更新…”和“自动检查更新”，默认每天
+检查一次；下载和安装仍由用户在 Sparkle 窗口中确认。`v0.2.4` 不包含更新功能，首次使用
+更新功能的版本仍需手动安装。
+
+应用内的 `SUPublicEDKey` 与 GitHub Actions secret `SPARKLE_PRIVATE_KEY` 配对，后者
+保存 base64 编码的 Ed25519 seed。私钥不进入源码、命令行参数或 Release 附件；不要重新
+生成或替换它，否则已安装客户端无法验证后续更新。
+
+`scripts/generate-appcast.sh <archive.zip> <https-download-prefix/>` 使用 Sparkle 官方工具
+生成并验证归档及清单签名，并检查下载 URL、长度、构建号、版本和最低系统要求与应用包
+一致。常规 CI 验证这条链路，但不会发布或更新下载源。
+
+**尚未接通分发：**当前源码仓库为私有仓库，应用无法匿名读取其 Release。必须先确定
+可访问的更新分发源，配置 `SUFeedURL`、安装包地址及发布流程，再发布包含更新功能的
+版本。不能把 GitHub 访问令牌写入应用。发布时必须先上传版本化安装包，再更新滚动清单，
+并保证 `CFBundleVersion` 单调递增。
+
 发布流水线由语义化版本 tag 触发。Tag 必须与 `Info.plist` 中的
 `CFBundleShortVersionString` 完全一致。
 
