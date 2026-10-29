@@ -14,12 +14,13 @@ MouseBridge 是一个采用 GPL-3.0-or-later 的轻量原生 macOS 输入工具�
 ## 设置界面
 
 <p align="center">
-  <img src="docs/images/settings-mouse.png" alt="MouseBridge 鼠标设置：常用按键动作、滚轮和 DPI" width="640">
+  <img src="docs/images/settings-mouse.png" alt="MouseBridge 交互式鼠标示意图与按键映射" width="640">
 </p>
 
-设置分为“鼠标 / 触控板 / 通用”三页；常用动作可以直接选择，也支持自定义快捷键。
+设置分为“鼠标 / 触控板 / 通用”三页。鼠标页参考 [OpenLogi](https://github.com/AprilNEA/OpenLogi)，
+点击示意图上的按键或横向滚轮即可配置；横向滚轮支持成对预设及左右独立自定义。
 菜单栏保留状态、设置、暂停、检查更新和退出，权限详情与自动更新开关放在“通用”。
-[触控板设置](docs/images/settings-trackpad.png) · [通用设置](docs/images/settings-general.png) · [深色模式](docs/images/settings-general-dark.png)
+[横向滚轮](docs/images/settings-horizontal.png) · [滚动与指针](docs/images/settings-pointer.png) · [触控板设置](docs/images/settings-trackpad.png) · [通用设置](docs/images/settings-general.png) · [深色模式](docs/images/settings-general-dark.png)
 
 ## 项目目标
 
@@ -138,6 +139,23 @@ secrets 时，流水线会明确发布为 Pre-release。
 单次点击，不是按住或拖动。后台打开行为由浏览器和网页决定；Safari 可在“设置 → 标签页”
 中启用“⌘ 点按会在新标签页中打开链接”，并关闭新标签页或窗口打开时自动激活。
 
+## MX Master 横向拇指滚轮
+
+在“鼠标”页点击 ↔ 标记，选择“上一个 / 下一个标签页”“浏览器后退 / 前进”
+“撤销 / 重做”“桌面切换”或“缩小 / 放大”。选择“自定义左右动作”可分别设置
+快捷键、点击动作、默认行为或禁用；“交换左右动作”可调整方向。最后点击“保存并应用”。
+
+```bash
+/Applications/MouseBridge.app/Contents/MacOS/MouseBridge config set horizontal-left 'ctrl+shift+tab'
+/Applications/MouseBridge.app/Contents/MacOS/MouseBridge config set horizontal-right 'ctrl+tab'
+```
+
+旧配置自动迁移到 schema 4，默认保留原有横向滚动。映射按 macOS 送达的横向滚动方向
+识别，系统“自然滚动”可能改变对应方向；“反向水平滚动”仅作用于未绑定动作的方向。
+每个方向采用 200 毫秒防连发间隔。设置也会作用于其他鼠标的横向/倾斜滚轮，尚未按设备区分。
+连续滚动设备需要输入监控权限，触控板识别沿用现有逻辑。当前通过合成事件测试，
+MX Master 真机拨轮体验仍需验证。参考实现与适配差异见 [OpenLogi 参考说明](docs/OPENLOGI-REFERENCE.md)。
+
 ## 架构与扩展点
 
 - `AppConfig` 与 `ConfigStore`：带版本的 JSON、校验、原子写入与目录监控。
@@ -157,6 +175,8 @@ secrets 时，流水线会明确发布为 Pre-release。
 
 MouseBridge 的互操作能力与部分实现模式建立在以下项目的公开工作之上：
 
+- [OpenLogi](https://github.com/AprilNEA/OpenLogi)（MIT）：鼠标控件交互、横向滚轮
+  成对预设和左右方向独立防连发逻辑。
 - [Scroll Reverser](https://github.com/pilotmoon/Scroll-Reverser)（Apache-2.0）：其公开
   实现帮助确认了触控板/鼠标的事件时序，以及可靠反转滚轮时同时更新 Quartz 和底层
   IOHID 滚动数据的必要性。

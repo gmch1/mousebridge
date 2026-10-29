@@ -2,6 +2,15 @@
 
 ## Unreleased
 
+- Add an interactive mouse schematic with selectable middle/side buttons and
+  a horizontal thumb-wheel editor, referencing OpenLogi's control-selection UI.
+- Add paired horizontal-wheel presets (tabs, browser history, undo/redo,
+  desktops and zoom), per-direction custom shortcuts and a swap action.
+- Map mouse X-axis scroll events with independent 200 ms direction cooldowns;
+  preserve unbound native scrolling, vertical deltas and existing trackpad filtering.
+- Migrate to config schema 4 with native horizontal scrolling as the default;
+  add `horizontal-left` and `horizontal-right` CLI configuration keys.
+
 - Group settings into Mouse, Trackpad and General pages with native cards,
   scrollable content and a resizable window.
 - Offer readable action presets while preserving custom shortcut strings.

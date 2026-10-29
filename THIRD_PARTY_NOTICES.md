@@ -15,6 +15,19 @@ MouseBridge 将原创工作与下列项目提供的互操作逻辑、实现模�
 - MouseBridge usage / 使用范围：checking, downloading, verifying and installing
   application updates；应用更新检查、下载、签名验证与安装。
 
+## OpenLogi
+
+- Project / 项目：[OpenLogi](https://github.com/AprilNEA/OpenLogi)
+- Source revision / 参考版本：`a10264bd235fccce914dce51984ac7224a2fbcab`
+- Copyright (c) 2026 AprilNEA
+- License chosen for adapted source / 改编部分采用的许可证：MIT,
+  [complete text / 完整文本](LICENSES/OpenLogi-MIT.txt).
+- MouseBridge usage / 使用范围：paired thumb-wheel presets, exact-pair recognition
+  and independent direction cooldowns, adapted to Swift; the mouse-control
+  selector references its interaction design；横向滚轮成对预设、精确匹配识别及左右方向
+  独立冷却逻辑适配为 Swift，鼠标控件选择参考其交互设计。
+- [Source mapping and adaptation notes / 来源与适配说明](docs/OPENLOGI-REFERENCE.md)
+
 ## Scroll Reverser
 
 - Project / 项目：[Scroll Reverser](https://github.com/pilotmoon/Scroll-Reverser)

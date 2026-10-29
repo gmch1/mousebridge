@@ -18,13 +18,14 @@ large framework.
 ## Settings preview
 
 <p align="center">
-  <img src="docs/images/settings-mouse.png" alt="MouseBridge mouse settings: button presets, scrolling and DPI" width="640">
+  <img src="docs/images/settings-mouse.png" alt="MouseBridge interactive mouse diagram and button bindings" width="640">
 </p>
 
-Settings are grouped into Mouse, Trackpad and General pages, with readable action
-presets and custom shortcuts. The menu keeps status, Settings, Pause, Check for
+Settings are grouped into Mouse, Trackpad and General pages. Inspired by
+[OpenLogi](https://github.com/AprilNEA/OpenLogi), the mouse schematic selects button
+and thumb-wheel editors, with paired presets and custom shortcuts. The menu keeps status, Settings, Pause, Check for
 Updates and Quit; permission details and automatic updates live in General.
-[Trackpad settings](docs/images/settings-trackpad.png) · [General settings](docs/images/settings-general.png) · [Dark mode](docs/images/settings-general-dark.png)
+[Horizontal wheel](docs/images/settings-horizontal.png) · [Pointer settings](docs/images/settings-pointer.png) · [Trackpad settings](docs/images/settings-trackpad.png) · [General settings](docs/images/settings-general.png) · [Dark mode](docs/images/settings-general-dark.png)
 
 ## Project goals
 
@@ -162,6 +163,27 @@ click, not a hold or drag. Background opening depends on the browser and webpage
 In Safari's Tabs settings, enable “⌘-click opens a link in a new tab” and disable
 “When a new tab or window opens, make it active.”
 
+## MX Master horizontal thumb wheel
+
+Select the ↔ hotspot on the Mouse page. Paired presets cover tabs, browser
+history, undo/redo, desktops and zoom. Custom mode assigns each direction a
+shortcut, click, native behavior or disabled action; Swap exchanges the bindings.
+Click Save and Apply when finished.
+
+```bash
+/Applications/MouseBridge.app/Contents/MacOS/MouseBridge config set horizontal-left 'ctrl+shift+tab'
+/Applications/MouseBridge.app/Contents/MacOS/MouseBridge config set horizontal-right 'ctrl+tab'
+```
+
+Schema 4 migration preserves native horizontal scrolling by default. Directions
+follow delivered macOS X-axis scroll events; Natural Scrolling may change their
+physical interpretation. Horizontal reversal applies only to unbound scrolling.
+Each direction has a 200 ms cooldown. Bindings also affect other horizontal/tilt
+mouse wheels, without per-device profiles. Continuous devices require Input
+Monitoring; the existing trackpad classifier is retained. Synthetic-event tests
+pass in CI; physical MX Master wheel behavior still needs validation. See
+[OpenLogi reference and adaptation notes](docs/OPENLOGI-REFERENCE.md).
+
 ## Architecture and extension points
 
 - `AppConfig` and `ConfigStore`: versioned JSON, validation, atomic writes, and
@@ -187,6 +209,8 @@ need to know the product's marketing name.
 MouseBridge builds on interoperability knowledge and implementation patterns
 from:
 
+- [OpenLogi](https://github.com/AprilNEA/OpenLogi) (MIT): mouse-control interaction,
+  paired thumb-wheel presets and independent direction cooldowns.
 - [Scroll Reverser](https://github.com/pilotmoon/Scroll-Reverser) (Apache-2.0):
   its public implementation helped explain trackpad/mouse gesture timing and
   why reliable reversal updates both Quartz and the underlying IOHID scroll
