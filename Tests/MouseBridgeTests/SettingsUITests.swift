@@ -46,6 +46,10 @@ final class SettingsUITests: XCTestCase {
             controller.onAutomaticUpdatesChanged = { _ in }
             controller.configureUpdates(automaticChecks: true, canCheck: true)
             let root = try XCTUnwrap(window.contentView)
+            // XCTest's host bundle reports the Xcode version, not the app version.
+            for label in Self.descendants(root).compactMap({ $0 as? NSTextField }) where label.stringValue.hasPrefix("版本 ") {
+                label.stringValue = "版本 0.2.5"
+            }
             let picker = try XCTUnwrap(Self.descendants(root).compactMap { $0 as? NSSegmentedControl }.first)
             let tabs = try XCTUnwrap(Self.descendants(root).compactMap { $0 as? NSTabView }.first)
             window.orderFront(nil)
@@ -95,7 +99,23 @@ final class SettingsUITests: XCTestCase {
         try FileManager.default.createDirectory(at: url, withIntermediateDirectories: true)
         let bitmap = try XCTUnwrap(view.bitmapImageRepForCachingDisplay(in: view.bounds))
         view.cacheDisplay(in: view.bounds, to: bitmap)
-        let png = try XCTUnwrap(bitmap.representation(using: .png, properties: [:]))
+        // cacheDisplay captures content only; the window's background is outside
+        // this view. Composite it explicitly so exported PNGs remain opaque.
+        let output = try XCTUnwrap(NSBitmapImageRep(
+            bitmapDataPlanes: nil, pixelsWide: bitmap.pixelsWide, pixelsHigh: bitmap.pixelsHigh,
+            bitsPerSample: 8, samplesPerPixel: 4, hasAlpha: true, isPlanar: false,
+            colorSpaceName: .deviceRGB, bytesPerRow: 0, bitsPerPixel: 0
+        ))
+        output.size = view.bounds.size
+        NSGraphicsContext.saveGraphicsState()
+        defer { NSGraphicsContext.restoreGraphicsState() }
+        NSGraphicsContext.current = try XCTUnwrap(NSGraphicsContext(bitmapImageRep: output))
+        view.effectiveAppearance.performAsCurrentDrawingAppearance {
+            NSColor.windowBackgroundColor.setFill()
+            NSRect(origin: .zero, size: view.bounds.size).fill()
+            bitmap.draw(in: NSRect(origin: .zero, size: view.bounds.size))
+        }
+        let png = try XCTUnwrap(output.representation(using: .png, properties: [:]))
         try png.write(to: url.appendingPathComponent(name + ".png"))
     }
 }

@@ -228,7 +228,7 @@ final class SettingsWindowController: NSWindowController {
         messageLabel.font = .systemFont(ofSize: 11)
         messageLabel.textColor = .secondaryLabelColor
         messageLabel.stringValue = "更改后点击“保存并应用”。"
-        let footer = NSStackView(views: [messageLabel, saveButton])
+        let footer = NSStackView(views: [messageLabel, NSView(), saveButton])
         footer.orientation = .horizontal
         footer.alignment = .centerY
         footer.spacing = 16
@@ -297,8 +297,8 @@ final class SettingsWindowController: NSWindowController {
         NSLayoutConstraint.activate([
             body.leadingAnchor.constraint(equalTo: card.leadingAnchor, constant: 16),
             body.trailingAnchor.constraint(equalTo: card.trailingAnchor, constant: -16),
-            body.topAnchor.constraint(equalTo: card.topAnchor, constant: 14),
-            body.bottomAnchor.constraint(equalTo: card.bottomAnchor, constant: -14),
+            body.topAnchor.constraint(equalTo: card.topAnchor, constant: 12),
+            body.bottomAnchor.constraint(equalTo: card.bottomAnchor, constant: -12),
         ])
         for row in rows { row.widthAnchor.constraint(equalTo: body.widthAnchor).isActive = true }
         let group = NSStackView(views: [label, card])
@@ -320,7 +320,7 @@ final class SettingsWindowController: NSWindowController {
         let stack = NSStackView(views: sections)
         stack.orientation = .vertical
         stack.alignment = .leading
-        stack.spacing = 18
+        stack.spacing = 14
         stack.translatesAutoresizingMaskIntoConstraints = false
         document.addSubview(stack)
         NSLayoutConstraint.activate([
