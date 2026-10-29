@@ -118,12 +118,13 @@ final class SettingsWindowController: NSWindowController {
         grid.column(at: 0).xPlacement = .trailing
         grid.column(at: 1).width = 330
         for field in [middleField, backField, forwardField] {
-            field.placeholderString = "留空=透传，例如 cmd+r、shift+cmd+z、none"
+            field.placeholderString = "留空=透传；cmd+r、cmd+left click、none"
         }
+        middleField.toolTip = "填写 cmd+left click 可模拟 Command + 左键点击，用于在浏览器后台打开链接（取决于浏览器设置）。"
 
         trackpadFingerPopup.addItems(withTitles: ["2 指", "3 指", "4 指", "5 指"])
         for (index, item) in trackpadFingerPopup.itemArray.enumerated() { item.tag = index + 2 }
-        trackpadActionField.placeholderString = "例如 cmd+w、ctrl+left、none"
+        trackpadActionField.placeholderString = "例如 cmd+w、cmd+left click、none"
         trackpadEnabled.target = self
         trackpadEnabled.action = #selector(trackpadEnabledChanged)
 
@@ -313,7 +314,7 @@ final class SettingsWindowController: NSWindowController {
         let actions = [middleField, backField, forwardField, trackpadActionField].map(\.stringValue)
         guard actions.allSatisfy(ShortcutExecutor.isValid) else {
             messageLabel.textColor = .systemRed
-            messageLabel.stringValue = "快捷键格式无效，请使用 cmd+r 这样的格式。"
+            messageLabel.stringValue = "格式无效，请使用 cmd+r 或 cmd+left click；none=禁用，留空=透传。"
             return
         }
         var config = ConfigStore.shared.config

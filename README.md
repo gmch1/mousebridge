@@ -39,6 +39,9 @@ reporting, or Logitech cameras and keyboards.
 ## Current features
 
 - Map middle, back, and forward buttons to shortcuts such as `cmd+r`.
+- Combine modifiers with `left click`, `right click`, or `middle click`. For example,
+  map the middle button to `cmd+left click` to Command-click links, usually opening
+  a background tab (depending on browser settings).
 - Disable a button with `none`, or leave it empty to pass it through.
 - Map a 2–5-finger trackpad physical click to any supported shortcut, with an
   optional short-tap trigger and exact/at-least finger matching.
@@ -128,6 +131,7 @@ Configuration is stored at:
 
 ```bash
 /Applications/MouseBridge.app/Contents/MacOS/MouseBridge config get
+/Applications/MouseBridge.app/Contents/MacOS/MouseBridge config set middle "cmd+left click"
 /Applications/MouseBridge.app/Contents/MacOS/MouseBridge config set back cmd+r
 /Applications/MouseBridge.app/Contents/MacOS/MouseBridge config set trackpad-enabled true
 /Applications/MouseBridge.app/Contents/MacOS/MouseBridge config set trackpad-fingers 3
@@ -141,6 +145,13 @@ Configuration is stored at:
 
 An already-running app watches the configuration directory and applies valid
 external changes automatically.
+
+Alternatively, enter `cmd+left click` in the middle-button field and save the settings.
+Quote actions containing spaces on the command line. This mapping applies in every
+app; clear the field to restore the native middle button. Click actions send one
+click, not a hold or drag. Background opening depends on the browser and webpage.
+In Safari's Tabs settings, enable “⌘-click opens a link in a new tab” and disable
+“When a new tab or window opens, make it active.”
 
 ## Architecture and extension points
 

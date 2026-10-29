@@ -154,7 +154,7 @@ enum CommandLineInterface {
                 return fail("未知配置项：\(key)", code: 2)
             }
             guard [config.middleAction, config.backAction, config.forwardAction, config.trackpadAction].allSatisfy(ShortcutExecutor.isValid) else {
-                return fail("快捷键格式无效", code: 2)
+                return fail("快捷键格式无效，请使用 cmd+r 或 cmd+left click", code: 2)
             }
             do {
                 try ConfigStore.shared.save(config)
@@ -198,6 +198,9 @@ enum CommandLineInterface {
           MouseBridge device status
           MouseBridge launch-at-login status|enable|disable
           MouseBridge diagnose
+
+        Example: map the middle button to Command-click (quote actions containing spaces):
+          MouseBridge config set middle "cmd+left click"
         """)
     }
 }

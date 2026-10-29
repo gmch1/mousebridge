@@ -1,5 +1,14 @@
 # Changelog
 
+## Unreleased
+
+- Support modifier-click actions such as `cmd+left click` for opening browser links
+  in background tabs, plus right and middle clicks.
+- Preserve the triggering mouse position and prevent injected clicks from
+  triggering trackpad gestures or being remapped recursively.
+- Share shortcut validation and execution parsing, accept whitespace around `+`,
+  and reject empty shortcut components.
+
 ## 0.2.3 — 2026-10-28
 
 - Add MX Master 3S Bluetooth (`046D:B034`) discovery and HID++ output-element transport.

@@ -32,6 +32,8 @@ MouseBridge 并不打算复刻 Logitech Options+ 的全部功能。除专注的�
 ## 当前功能
 
 - 将滚轮中键、后退侧键和前进侧键映射为 `cmd+r` 等快捷键。
+- 支持 `left click`、`right click`、`middle click` 与修饰键组合；例如将滚轮中键设为
+  `cmd+left click`，模拟 Command + 左键点击链接，通常在后台新标签页打开（取决于浏览器设置）。
 - 填写 `none` 可禁用按键；留空则透传原始按键。
 - 将触控板 2–5 指物理按压映射为任意受支持的快捷键；可选同时响应短促轻点，并可选择
   “恰好指定手指数”或“指定手指数及以上”。
@@ -110,6 +112,7 @@ secrets 时，流水线会明确发布为 Pre-release。
 
 ```bash
 /Applications/MouseBridge.app/Contents/MacOS/MouseBridge config get
+/Applications/MouseBridge.app/Contents/MacOS/MouseBridge config set middle "cmd+left click"
 /Applications/MouseBridge.app/Contents/MacOS/MouseBridge config set back cmd+r
 /Applications/MouseBridge.app/Contents/MacOS/MouseBridge config set trackpad-enabled true
 /Applications/MouseBridge.app/Contents/MacOS/MouseBridge config set trackpad-fingers 3
@@ -122,6 +125,11 @@ secrets 时，流水线会明确发布为 Pre-release。
 ```
 
 应用运行时会监控配置目录，并自动应用外部写入的合法配置。
+
+也可以在设置窗口的“滚轮中键”输入 `cmd+left click`，然后点击“保存并应用”。命令行中
+包含空格的动作需要加引号。此映射在所有应用中生效，留空可恢复原生中键；它模拟的是
+单次点击，不是按住或拖动。后台打开行为由浏览器和网页决定；Safari 可在“设置 → 标签页”
+中启用“⌘ 点按会在新标签页中打开链接”，并关闭新标签页或窗口打开时自动激活。
 
 ## 架构与扩展点
 

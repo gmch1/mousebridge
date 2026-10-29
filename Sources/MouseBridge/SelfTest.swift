@@ -20,6 +20,10 @@ enum SelfTest {
             ("trackpad finger upper bound", normalized.trackpadFingerCount == 5),
             ("shortcut cmd+r", ShortcutExecutor.isValid("cmd+r")),
             ("shortcut modifiers", ShortcutExecutor.isValid("shift+cmd+z")),
+            ("command click", ShortcutExecutor.isValid("cmd+left click")),
+            ("command click whitespace", ShortcutExecutor.isValid(" CMD + LEFT CLICK ")),
+            ("invalid click", !ShortcutExecutor.isValid("cmd+not-a-click")),
+            ("empty modifier", !ShortcutExecutor.isValid("cmd++left click")),
             ("disabled action", ShortcutExecutor.isValid("none")),
             ("invalid shortcut", !ShortcutExecutor.isValid("cmd+not-a-key")),
         ]

@@ -6,16 +6,27 @@ import Foundation
 enum ShortcutExecutor {
     static let injectedMarker: Int64 = 0x4C4F4749
 
-    static func execute(_ specification: String) {
+    private enum Action {
+        case disabled
+        case key(CGKeyCode)
+        case click(CGMouseButton)
+    }
+
+    private static func parse(_ specification: String) -> (action: Action, flags: CGEventFlags)? {
         let value = specification.trimmingCharacters(in: .whitespacesAndNewlines).lowercased()
-        guard !value.isEmpty, value != "none" else {
-            DiagnosticLog.shared.writeEvent("shortcut skipped specification=\(specification)")
-            return
+        if value.isEmpty || value == "none" { return (.disabled, []) }
+        let parts = value.split(separator: "+", omittingEmptySubsequences: false).map {
+            $0.trimmingCharacters(in: .whitespacesAndNewlines)
         }
-        let parts = value.split(separator: "+").map(String.init)
-        guard let keyName = parts.last, let keyCode = keyCodes[keyName] else {
-            DiagnosticLog.shared.writeEvent("shortcut invalid key specification=\(specification)")
-            return
+        guard let name = parts.last else { return nil }
+        let action: Action
+        switch name {
+        case "left click": action = .click(.left)
+        case "right click": action = .click(.right)
+        case "middle click": action = .click(.center)
+        default:
+            guard let keyCode = keyCodes[name] else { return nil }
+            action = .key(keyCode)
         }
 
         var flags: CGEventFlags = []
@@ -25,34 +36,56 @@ enum ShortcutExecutor {
             case "shift": flags.insert(.maskShift)
             case "opt", "option", "alt": flags.insert(.maskAlternate)
             case "ctrl", "control": flags.insert(.maskControl)
-            default:
-                DiagnosticLog.shared.writeEvent("shortcut invalid modifier=\(modifier) specification=\(specification)")
-                return
+            default: return nil
             }
         }
+        return (action, flags)
+    }
 
-        guard let down = CGEvent(keyboardEventSource: nil, virtualKey: keyCode, keyDown: true),
-              let up = CGEvent(keyboardEventSource: nil, virtualKey: keyCode, keyDown: false) else {
-            DiagnosticLog.shared.writeEvent("shortcut event creation FAILED specification=\(specification)")
+    // Construct without posting so event types, coordinates and modifiers can
+    // be tested without injecting input into the user's desktop.
+    static func makeEvents(_ specification: String, at location: CGPoint? = nil) -> [CGEvent]? {
+        guard let parsed = parse(specification) else { return nil }
+        let down: CGEvent?
+        let up: CGEvent?
+        switch parsed.action {
+        case .disabled: return []
+        case .key(let keyCode):
+            down = CGEvent(keyboardEventSource: nil, virtualKey: keyCode, keyDown: true)
+            up = CGEvent(keyboardEventSource: nil, virtualKey: keyCode, keyDown: false)
+        case .click(let button):
+            guard let point = location ?? CGEvent(source: nil)?.location else { return nil }
+            let downType: CGEventType
+            let upType: CGEventType
+            switch button {
+            case .left: (downType, upType) = (.leftMouseDown, .leftMouseUp)
+            case .right: (downType, upType) = (.rightMouseDown, .rightMouseUp)
+            default: (downType, upType) = (.otherMouseDown, .otherMouseUp)
+            }
+            down = CGEvent(mouseEventSource: nil, mouseType: downType, mouseCursorPosition: point, mouseButton: button)
+            up = CGEvent(mouseEventSource: nil, mouseType: upType, mouseCursorPosition: point, mouseButton: button)
+            down?.setIntegerValueField(.mouseEventClickState, value: 1)
+            up?.setIntegerValueField(.mouseEventClickState, value: 1)
+        }
+        guard let down, let up else { return nil }
+        for event in [down, up] {
+            event.flags = parsed.flags
+            event.setIntegerValueField(.eventSourceUserData, value: injectedMarker)
+        }
+        return [down, up]
+    }
+
+    static func execute(_ specification: String, at location: CGPoint? = nil) {
+        guard let events = makeEvents(specification, at: location) else {
+            DiagnosticLog.shared.writeEvent("shortcut invalid or event creation FAILED specification=\(specification)")
             return
         }
-        down.flags = flags
-        up.flags = flags
-        down.setIntegerValueField(.eventSourceUserData, value: injectedMarker)
-        up.setIntegerValueField(.eventSourceUserData, value: injectedMarker)
-        down.post(tap: .cghidEventTap)
-        up.post(tap: .cghidEventTap)
-        DiagnosticLog.shared.writeEvent("shortcut posted specification=\(specification) keyCode=\(keyCode) flags=\(flags.rawValue)")
+        for event in events { event.post(tap: .cghidEventTap) }
+        DiagnosticLog.shared.writeEvent("shortcut specification=\(specification) postedEvents=\(events.count)")
     }
 
     static func isValid(_ specification: String) -> Bool {
-        let value = specification.trimmingCharacters(in: .whitespacesAndNewlines).lowercased()
-        if value.isEmpty || value == "none" { return true }
-        let parts = value.split(separator: "+").map(String.init)
-        guard let key = parts.last, keyCodes[key] != nil else { return false }
-        return parts.dropLast().allSatisfy {
-            ["cmd", "command", "shift", "opt", "option", "alt", "ctrl", "control"].contains($0)
-        }
+        parse(specification) != nil
     }
 
     private static let keyCodes: [String: CGKeyCode] = [

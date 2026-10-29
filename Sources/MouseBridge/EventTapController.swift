@@ -133,7 +133,7 @@ final class EventTapController {
         gestureSource = nil
     }
 
-    fileprivate func handle(type: CGEventType, event: CGEvent) -> Unmanaged<CGEvent>? {
+    func handle(type: CGEventType, event: CGEvent) -> Unmanaged<CGEvent>? {
         if event.getIntegerValueField(.eventSourceUserData) == Self.probeMarker {
             probeReceived = true
             DiagnosticLog.shared.writeEvent("self probe callback type=\(type.rawValue)")
@@ -142,6 +142,12 @@ final class EventTapController {
         if type.rawValue == UInt32.max - 1 || type.rawValue == UInt32.max {
             DiagnosticLog.shared.write("event tap disabled callback type=\(type.rawValue); re-enabling")
             if let tap { CGEvent.tapEnable(tap: tap, enable: true) }
+            return Unmanaged.passUnretained(event)
+        }
+        // Synthetic clicks must not trigger trackpad actions or be remapped
+        // again (especially when a button is mapped to middle click).
+        if event.getIntegerValueField(.eventSourceUserData) == ShortcutExecutor.injectedMarker {
+            DiagnosticLog.shared.writeEvent("shortcut observed type=\(type.rawValue) flags=\(event.flags.rawValue)")
             return Unmanaged.passUnretained(event)
         }
         guard enabledProvider() else { return Unmanaged.passUnretained(event) }
@@ -203,11 +209,6 @@ final class EventTapController {
         }
 
         if type == .keyDown || type == .keyUp {
-            if event.getIntegerValueField(.eventSourceUserData) == ShortcutExecutor.injectedMarker {
-                DiagnosticLog.shared.writeEvent(
-                    "shortcut observed type=\(type.rawValue) keyCode=\(event.getIntegerValueField(.keyboardEventKeycode)) flags=\(event.flags.rawValue)"
-                )
-            }
             return Unmanaged.passUnretained(event)
         }
 
@@ -225,7 +226,7 @@ final class EventTapController {
         }
         DiagnosticLog.shared.writeEvent("mouse button type=\(type.rawValue) button=\(button) action=\(action.isEmpty ? "<passthrough>" : action)")
         guard !action.isEmpty else { return Unmanaged.passUnretained(event) }
-        if type == .otherMouseDown { ShortcutExecutor.execute(action) }
+        if type == .otherMouseDown { ShortcutExecutor.execute(action, at: event.location) }
         return nil
     }
 
