@@ -9,7 +9,22 @@ jobs:
     runs-on: macos-15
     steps:
       - uses: actions/checkout@v4
+      - name: Test update metadata validation
+        run: python3 -m unittest discover -s Tests -p 'test_*.py'
       - name: Test and build app
         run: zsh build-app.sh
       - name: Verify app signature
         run: codesign --verify --deep --strict dist/MouseBridge.app
+      - name: Verify signed update feed
+        if: github.event_name == 'push'
+        env:
+          SPARKLE_PRIVATE_KEY: ${{ secrets.SPARKLE_PRIVATE_KEY }}
+        shell: zsh {0}
+        run: |
+          set -euo pipefail
+          if [[ -z "$SPARKLE_PRIVATE_KEY" ]]; then
+            print 'Update signing key unavailable; skipping feed signing smoke test'
+            exit 0
+          fi
+          ditto -c -k --sequesterRsrc --keepParent dist/MouseBridge.app dist/MouseBridge-test.zip
+          zsh scripts/generate-appcast.sh dist/MouseBridge-test.zip https://example.com/updates/

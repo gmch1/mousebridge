@@ -5,4 +5,5 @@ dist/
 .DS_Store
 *.xcuserstate
 DerivedData/
+__pycache__/
 (A Document Being Saved By swift-test*)/
