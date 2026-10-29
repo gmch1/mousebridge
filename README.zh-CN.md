@@ -14,8 +14,12 @@ MouseBridge 是一个采用 GPL-3.0-or-later 的轻量原生 macOS 输入工具�
 ## 设置界面
 
 <p align="center">
-  <img src="docs/images/settings-trackpad.png" alt="包含触控板多指快捷键设置的 MouseBridge 界面" width="640">
+  <img src="docs/images/settings-mouse.png" alt="MouseBridge 鼠标设置：常用按键动作、滚轮和 DPI" width="640">
 </p>
+
+设置分为“鼠标 / 触控板 / 通用”三页；常用动作可以直接选择，也支持自定义快捷键。
+菜单栏保留状态、设置、暂停、检查更新和退出，权限详情与自动更新开关放在“通用”。
+[触控板设置](docs/images/settings-trackpad.png) · [通用设置](docs/images/settings-general.png) · [深色模式](docs/images/settings-general-dark.png)
 
 ## 项目目标
 
@@ -129,8 +133,8 @@ secrets 时，流水线会明确发布为 Pre-release。
 
 应用运行时会监控配置目录，并自动应用外部写入的合法配置。
 
-也可以在设置窗口的“滚轮中键”输入 `cmd+left click`，然后点击“保存并应用”。命令行中
-包含空格的动作需要加引号。此映射在所有应用中生效，留空可恢复原生中键；它模拟的是
+也可以在“鼠标 → 滚轮中键”选择“后台打开链接（⌘ + 点击）”，然后点击“保存并应用”。命令行中
+包含空格的动作需要加引号。此映射在所有应用中生效，选择“默认行为”可恢复原生中键；它模拟的是
 单次点击，不是按住或拖动。后台打开行为由浏览器和网页决定；Safari 可在“设置 → 标签页”
 中启用“⌘ 点按会在新标签页中打开链接”，并关闭新标签页或窗口打开时自动激活。
 

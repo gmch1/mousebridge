@@ -18,8 +18,13 @@ large framework.
 ## Settings preview
 
 <p align="center">
-  <img src="docs/images/settings-trackpad.png" alt="MouseBridge settings with trackpad multi-finger shortcut controls" width="640">
+  <img src="docs/images/settings-mouse.png" alt="MouseBridge mouse settings: button presets, scrolling and DPI" width="640">
 </p>
+
+Settings are grouped into Mouse, Trackpad and General pages, with readable action
+presets and custom shortcuts. The menu keeps status, Settings, Pause, Check for
+Updates and Quit; permission details and automatic updates live in General.
+[Trackpad settings](docs/images/settings-trackpad.png) · [General settings](docs/images/settings-general.png) · [Dark mode](docs/images/settings-general-dark.png)
 
 ## Project goals
 
@@ -150,9 +155,9 @@ Configuration is stored at:
 An already-running app watches the configuration directory and applies valid
 external changes automatically.
 
-Alternatively, enter `cmd+left click` in the middle-button field and save the settings.
+Alternatively, choose the background-link preset under Mouse → Middle Button, then save.
 Quote actions containing spaces on the command line. This mapping applies in every
-app; clear the field to restore the native middle button. Click actions send one
+app; choose the default behavior to restore the native middle button. Click actions send one
 click, not a hold or drag. Background opening depends on the browser and webpage.
 In Safari's Tabs settings, enable “⌘-click opens a link in a new tab” and disable
 “When a new tab or window opens, make it active.”
