@@ -30,6 +30,8 @@ final class SettingsWindowController: NSWindowController {
     private let saveButton = NSButton(title: "保存并应用", target: nil, action: nil)
     private let sectionPicker = NSSegmentedControl(labels: ["鼠标", "触控板", "通用"], trackingMode: .selectOne, target: nil, action: nil)
     private let pages = NSTabView()
+    private let mouseSectionPicker = NSSegmentedControl(labels: ["按键与横向滚轮", "滚动与指针"], trackingMode: .selectOne, target: nil, action: nil)
+    private var mouseSections: [NSView] = []
     var onDPIApplyRequested: (() -> Void)?
     var onCheckForUpdates: (() -> Void)?
     var onAutomaticUpdatesChanged: ((Bool) -> Void)?
@@ -39,7 +41,7 @@ final class SettingsWindowController: NSWindowController {
 
     init(initialConfig: AppConfig? = nil) {
         let window = NSWindow(
-            contentRect: NSRect(x: 0, y: 0, width: 820, height: 800),
+            contentRect: NSRect(x: 0, y: 0, width: 820, height: 680),
             styleMask: [.titled, .closable, .miniaturizable, .resizable],
             backing: .buffered,
             defer: false
@@ -169,8 +171,12 @@ final class SettingsWindowController: NSWindowController {
         updateButton.bezelStyle = .rounded
         updateButton.isEnabled = false
 
-        let mousePage = makePage([
-            section("按键与横向滚轮", rows: [mouseMapping]),
+        mouseSectionPicker.selectedSegment = 0
+        mouseSectionPicker.target = self
+        mouseSectionPicker.action = #selector(mouseSectionChanged)
+        mouseSectionPicker.setAccessibilityLabel("鼠标设置分类")
+        let buttonSection = section("按键与横向滚轮", rows: [mouseMapping])
+        let pointerSections = NSStackView(views: [
             section("滚轮", rows: [
                 sliderRow(title: "滚动行数", slider: scrollLinesSlider, value: scrollLinesValue),
                 reverseVertical, reverseHorizontal,
@@ -179,6 +185,15 @@ final class SettingsWindowController: NSWindowController {
                 sliderRow(title: "DPI", slider: dpiSlider, value: dpiValue), dpiRange,
             ]),
         ])
+        pointerSections.orientation = .vertical
+        pointerSections.alignment = .leading
+        pointerSections.spacing = 18
+        for view in pointerSections.arrangedSubviews {
+            view.widthAnchor.constraint(equalTo: pointerSections.widthAnchor).isActive = true
+        }
+        pointerSections.isHidden = true
+        mouseSections = [buttonSection, pointerSections]
+        let mousePage = makePage([mouseSectionPicker, buttonSection, pointerSections])
         let trackpadPage = makePage([
             section("多指快捷键", rows: [
                 trackpadEnabled,
@@ -332,6 +347,13 @@ final class SettingsWindowController: NSWindowController {
         return scroll
     }
 
+    @objc private func mouseSectionChanged() {
+        window?.makeFirstResponder(nil)
+        for (index, section) in mouseSections.enumerated() {
+            section.isHidden = index != mouseSectionPicker.selectedSegment
+        }
+    }
+
     @objc private func sectionChanged() {
         window?.makeFirstResponder(nil)
         pages.selectTabViewItem(at: sectionPicker.selectedSegment)
@@ -466,7 +488,11 @@ final class SettingsWindowController: NSWindowController {
         if let index = fields.firstIndex(where: { !ShortcutExecutor.isValid($0.stringValue) }) {
             sectionPicker.selectedSegment = index == 5 ? 1 : 0
             sectionChanged()
-            if index < 5 { mouseMapping.select(index < 3 ? MouseMappingView.Control(rawValue: index)! : .horizontal) }
+            if index < 5 {
+                mouseSectionPicker.selectedSegment = 0
+                mouseSectionChanged()
+                mouseMapping.select(index < 3 ? MouseMappingView.Control(rawValue: index)! : .horizontal)
+            }
             fields[index].focus()
             messageLabel.textColor = .systemRed
             messageLabel.stringValue = "格式无效，请使用 cmd+r 或 cmd+left click；none=禁用，留空=透传。"

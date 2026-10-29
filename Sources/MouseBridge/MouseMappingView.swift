@@ -86,6 +86,8 @@ final class MouseMappingView: NSView {
             diagram.widthAnchor.constraint(equalToConstant: 250),
             diagram.heightAnchor.constraint(equalToConstant: 320),
             editor.widthAnchor.constraint(greaterThanOrEqualToConstant: 280),
+            editor.trailingAnchor.constraint(equalTo: trailingAnchor),
+            diagram.leadingAnchor.constraint(equalTo: leadingAnchor),
         ])
         select(.middle)
     }

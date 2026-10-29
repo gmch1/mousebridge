@@ -74,7 +74,7 @@ final class SettingsUITests: XCTestCase {
             mapping.horizontalRightField.stringValue = "ctrl+tab"
             mapping.select(.middle)
             action.stringValue = "option+shift+left click"
-            for size in [NSSize(width: 820, height: 800), NSSize(width: 720, height: 620)] {
+            for size in [NSSize(width: 820, height: 680), NSSize(width: 720, height: 620)] {
                 window.setContentSize(size)
                 for index in 0..<3 {
                     picker.selectedSegment = index
@@ -102,6 +102,15 @@ final class SettingsUITests: XCTestCase {
                             }
                         }
                         if size.width == 820 { try Self.snapshot(root, name: "horizontal") }
+                        let mousePicker = try XCTUnwrap(Self.descendants(document).compactMap { $0 as? NSSegmentedControl }.first)
+                        mousePicker.selectedSegment = 1
+                        NSApp.sendAction(mousePicker.action!, to: mousePicker.target, from: mousePicker)
+                        root.layoutSubtreeIfNeeded()
+                        let sliders = Self.descendants(document).compactMap { $0 as? NSSlider }.filter { !$0.isHiddenOrHasHiddenAncestor }
+                        XCTAssertEqual(sliders.count, 2)
+                        if size.width == 820 { try Self.snapshot(root, name: "pointer") }
+                        mousePicker.selectedSegment = 0
+                        NSApp.sendAction(mousePicker.action!, to: mousePicker.target, from: mousePicker)
                         mapping.select(.middle)
                     }
                     XCTAssertEqual(action.stringValue, "option+shift+left click")
@@ -117,7 +126,7 @@ final class SettingsUITests: XCTestCase {
                     }
                 }
             }
-            window.setContentSize(NSSize(width: 820, height: 800))
+            window.setContentSize(NSSize(width: 820, height: 680))
             window.appearance = NSAppearance(named: .darkAqua)
             root.layoutSubtreeIfNeeded()
             try Self.snapshot(root, name: "general-dark")
