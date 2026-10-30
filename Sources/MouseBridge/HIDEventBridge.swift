@@ -1,5 +1,6 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
-// Scroll payload access informed by Scroll Reverser; see LICENSES/.
+// Scroll payload access informed by Scroll Reverser, Copyright 2011 Nicholas
+// Moore, licensed under Apache-2.0; see LICENSES/. Adapted for MouseBridge in 2026.
 // Sender lookup adapted from OpenLogi, Copyright (c) 2026 AprilNEA (MIT).
 // See docs/OPENLOGI-REFERENCE.md and LICENSES/OpenLogi-MIT.txt.
 

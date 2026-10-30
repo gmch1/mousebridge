@@ -56,6 +56,11 @@ final class InputSourceTests: XCTestCase {
         XCTAssertEqual(calls, 0)
     }
 
+    func testSyntheticClickWithoutHIDOriginRemainsUnknown() throws {
+        // Exercise the real dynamically loaded bridge, not the injected resolver.
+        XCTAssertEqual(EventDeviceResolver().kind(for: try click()), .unknown)
+    }
+
     func testRegistryFactsAreCachedPerSenderAndUnknownLookupsCanRecover() throws {
         var sender: UInt64? = nil
         var products: [UInt64: String] = [1: "Apple Internal Keyboard / Trackpad", 2: "MX Master 3S", 3: "Magic Trackpad"]

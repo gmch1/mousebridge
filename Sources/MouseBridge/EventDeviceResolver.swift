@@ -50,6 +50,6 @@ final class EventDeviceResolver {
         return IORegistryEntrySearchCFProperty(
             service, kIOServicePlane, "Product" as CFString, kCFAllocatorDefault,
             IOOptionBits(kIORegistryIterateRecursively | kIORegistryIterateParents)
-        )?.takeRetainedValue() as? String
+        ) as? String
     }
 }
