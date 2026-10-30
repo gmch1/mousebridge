@@ -251,6 +251,10 @@ final class EventTapController {
         let axis = event.getIntegerValueField(.scrollWheelEventDeltaAxis2)
         let delta = fixed != 0 ? fixed : (point != 0 ? Double(point) : Double(axis))
         guard let decision = horizontalMapper.process(delta: delta, config: config, now: now) else { return false }
+        if let direction = decision.verticalDirection {
+            Self.redirectHorizontalScrollToVertical(event, multiplier: Int64(direction) * (delta > 0 ? 1 : -1))
+            return false // Continue through the ordinary main-wheel settings.
+        }
         if let action = decision.action { actionExecutor(action, event.location) }
         event.setIntegerValueField(.scrollWheelEventDeltaAxis2, value: 0)
         event.setIntegerValueField(.scrollWheelEventPointDeltaAxis2, value: 0)
@@ -267,6 +271,38 @@ final class EventTapController {
             && event.getIntegerValueField(.scrollWheelEventDeltaAxis3) == 0
             && event.getIntegerValueField(.scrollWheelEventPointDeltaAxis3) == 0
             && event.getDoubleValueField(.scrollWheelEventFixedPtDeltaAxis3) == 0
+    }
+
+    /// Move the original X distance into Y in the same units, keeping existing Y/Z.
+    /// No synthetic key presses, guessed line/pixel ratio, or action cooldown.
+    static func redirectHorizontalScrollToVertical(_ event: CGEvent, multiplier: Int64) {
+        let line = event.getIntegerValueField(.scrollWheelEventDeltaAxis1)
+            + multiplier * event.getIntegerValueField(.scrollWheelEventDeltaAxis2)
+        let point = event.getIntegerValueField(.scrollWheelEventPointDeltaAxis1)
+            + multiplier * event.getIntegerValueField(.scrollWheelEventPointDeltaAxis2)
+        let fixed = event.getDoubleValueField(.scrollWheelEventFixedPtDeltaAxis1)
+            + Double(multiplier) * event.getDoubleValueField(.scrollWheelEventFixedPtDeltaAxis2)
+        let spi = ScrollEventSPI.shared
+        let hid = spi.copyHIDEvent(from: event)
+        defer { if let hid { spi.releaseHIDEvent(hid) } }
+        let hidX = hid.flatMap { spi.floatValue($0, field: ioHIDEventFieldScrollX) } ?? 0
+        let hidY = hid.flatMap { spi.floatValue($0, field: ioHIDEventFieldScrollY) } ?? 0
+        event.setIntegerValueField(.scrollWheelEventDeltaAxis2, value: 0)
+        event.setIntegerValueField(.scrollWheelEventPointDeltaAxis2, value: 0)
+        event.setDoubleValueField(.scrollWheelEventFixedPtDeltaAxis2, value: 0)
+        event.setIntegerValueField(.scrollWheelEventDeltaAxis1, value: line)
+        // Keep the most precise encoding authoritative for the original event unit.
+        if event.getIntegerValueField(.scrollWheelEventIsContinuous) != 0 {
+            event.setDoubleValueField(.scrollWheelEventFixedPtDeltaAxis1, value: fixed)
+            event.setIntegerValueField(.scrollWheelEventPointDeltaAxis1, value: point)
+        } else {
+            event.setIntegerValueField(.scrollWheelEventPointDeltaAxis1, value: point)
+            event.setDoubleValueField(.scrollWheelEventFixedPtDeltaAxis1, value: fixed)
+        }
+        if let hid {
+            spi.setFloatValue(hid, field: ioHIDEventFieldScrollX, value: 0)
+            spi.setFloatValue(hid, field: ioHIDEventFieldScrollY, value: hidY + Double(multiplier) * hidX)
+        }
     }
 
     private func transformScrollInPlace(_ event: CGEvent, config: AppConfig, continuous: Bool) {

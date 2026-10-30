@@ -21,8 +21,8 @@ final class MouseMappingView: NSView {
     let middleField = ShortcutActionField(label: "滚轮中键")
     let backField = ShortcutActionField(label: "后退侧键")
     let forwardField = ShortcutActionField(label: "前进侧键")
-    let horizontalLeftField = ShortcutActionField(label: "横向滚轮向左")
-    let horizontalRightField = ShortcutActionField(label: "横向滚轮向右")
+    let horizontalLeftField = ShortcutActionField(label: "横向滚轮向左", includesScrollActions: true)
+    let horizontalRightField = ShortcutActionField(label: "横向滚轮向右", includesScrollActions: true)
     let controlPicker = NSPopUpButton(frame: .zero, pullsDown: false)
     private let diagram = MouseDiagramView()
     private let editor = NSStackView()
@@ -65,7 +65,7 @@ final class MouseMappingView: NSView {
         swap.bezelStyle = .rounded
         let horizontal = panel([
             label("滚动时执行"), wheelPresetPicker, wheelSummary, customWheelPanel, swap,
-            label("支持 MX Master 拇指滚轮及其他鼠标横向滚轮。方向按系统滚动方向识别，连续滚动时自动限制重复触发。", small: true),
+            label("支持 MX Master 拇指滚轮及其他鼠标横向滚轮。方向按系统滚动方向识别，上下滚动保留拨轮幅度；快捷键动作自动限制重复触发。", small: true),
         ])
         panels.append(horizontal)
         for view in panels { editor.addArrangedSubview(view) }
@@ -129,6 +129,8 @@ final class MouseMappingView: NSView {
         switch preset {
         case .native: wheelSummary.stringValue = "保留原来的横向滚动。"
         case .disabled: wheelSummary.stringValue = "左右两个方向都不执行操作。"
+        case .vertical: wheelSummary.stringValue = "向左：向上滚动\n向右：向下滚动\n跟随主滚轮的反向垂直滚动和滚动行数设置。"
+        case .verticalReversed: wheelSummary.stringValue = "向左：向下滚动\n向右：向上滚动\n跟随主滚轮的反向垂直滚动和滚动行数设置。"
         case .some(let preset): wheelSummary.stringValue = "向左：\(preset.pair.left)\n向右：\(preset.pair.right)"
         case .none: wheelSummary.stringValue = ""
         }

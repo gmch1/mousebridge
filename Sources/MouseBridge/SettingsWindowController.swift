@@ -485,7 +485,10 @@ final class SettingsWindowController: NSWindowController {
     @objc private func saveConfig() {
         window?.makeFirstResponder(nil)
         let fields = [middleField, backField, forwardField, mouseMapping.horizontalLeftField, mouseMapping.horizontalRightField, trackpadActionField]
-        if let index = fields.firstIndex(where: { !ShortcutExecutor.isValid($0.stringValue) }) {
+        if let index = fields.indices.first(where: {
+            let action = fields[$0].stringValue
+            return !(($0 == 3 || $0 == 4) ? HorizontalScrollMapper.isValidAction(action) : ShortcutExecutor.isValid(action))
+        }) {
             sectionPicker.selectedSegment = index == 5 ? 1 : 0
             sectionChanged()
             if index < 5 {

@@ -6,7 +6,7 @@ import AppKit
 @MainActor
 final class ShortcutActionField: NSView, NSTextFieldDelegate {
     var onChange: (() -> Void)?
-    private static let presets: [(String, String)] = [
+    private static let commonPresets: [(String, String)] = [
         ("默认行为", ""), ("不执行任何操作", "none"),
         ("后台打开链接（⌘ + 点击）", "cmd+left click"),
         ("刷新（⌘R）", "cmd+r"), ("关闭标签页（⌘W）", "cmd+w"),
@@ -15,20 +15,21 @@ final class ShortcutActionField: NSView, NSTextFieldDelegate {
         ("放大（⌘=）", "cmd+="), ("缩小（⌘−）", "cmd+-"),
         ("中键点击", "middle click"),
     ]
+    private let presets: [(String, String)]
     let popup = NSPopUpButton(frame: .zero, pullsDown: false)
     private let customField = NSTextField()
 
     var stringValue: String {
         get {
             let index = popup.indexOfSelectedItem
-            return Self.presets.indices.contains(index) ? Self.presets[index].1 : customField.stringValue
+            return presets.indices.contains(index) ? presets[index].1 : customField.stringValue
         }
         set {
             customField.stringValue = newValue
-            if let index = Self.presets.firstIndex(where: { $0.1 == newValue }) {
+            if let index = presets.firstIndex(where: { $0.1 == newValue }) {
                 popup.selectItem(at: index)
             } else {
-                popup.selectItem(at: Self.presets.count)
+                popup.selectItem(at: presets.count)
             }
             updateCustomField()
             onChange?()
@@ -39,9 +40,10 @@ final class ShortcutActionField: NSView, NSTextFieldDelegate {
         didSet { popup.isEnabled = isEnabled; customField.isEnabled = isEnabled }
     }
 
-    init(label: String) {
+    init(label: String, includesScrollActions: Bool = false) {
+        presets = Self.commonPresets + (includesScrollActions ? [("向上滚动", "scroll up"), ("向下滚动", "scroll down")] : [])
         super.init(frame: .zero)
-        popup.addItems(withTitles: Self.presets.map(\.0) + ["自定义快捷键…"])
+        popup.addItems(withTitles: presets.map(\.0) + ["自定义快捷键…"])
         popup.target = self
         popup.action = #selector(selectionChanged)
         popup.setAccessibilityLabel(label)
@@ -76,7 +78,7 @@ final class ShortcutActionField: NSView, NSTextFieldDelegate {
     }
 
     private func updateCustomField() {
-        customField.isHidden = popup.indexOfSelectedItem != Self.presets.count
+        customField.isHidden = popup.indexOfSelectedItem != presets.count
     }
 
     func focus() {

@@ -155,7 +155,8 @@ enum CommandLineInterface {
             default:
                 return fail("未知配置项：\(key)", code: 2)
             }
-            guard [config.middleAction, config.backAction, config.forwardAction, config.horizontalLeftAction, config.horizontalRightAction, config.trackpadAction].allSatisfy(ShortcutExecutor.isValid) else {
+            guard [config.middleAction, config.backAction, config.forwardAction, config.trackpadAction].allSatisfy(ShortcutExecutor.isValid),
+                  [config.horizontalLeftAction, config.horizontalRightAction].allSatisfy(HorizontalScrollMapper.isValidAction) else {
                 return fail("快捷键格式无效，请使用 cmd+r 或 cmd+left click", code: 2)
             }
             do {
@@ -189,7 +190,7 @@ enum CommandLineInterface {
           MouseBridge config path
           MouseBridge config get
           MouseBridge config set middle|back|forward <shortcut|none>
-          MouseBridge config set horizontal-left|horizontal-right <shortcut|none>
+          MouseBridge config set horizontal-left|horizontal-right <shortcut|none|"scroll up"|"scroll down">
           MouseBridge config set trackpad-action <shortcut|none>
           MouseBridge config set trackpad-enabled|trackpad-tap|trackpad-allow-more <true|false>
           MouseBridge config set trackpad-fingers <2-5>

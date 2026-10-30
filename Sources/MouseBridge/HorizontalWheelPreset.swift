@@ -4,11 +4,13 @@
 
 /// Uses MouseBridge's existing shortcut strings, so choosing Custom never rewrites a binding.
 enum HorizontalWheelPreset: Int, CaseIterable {
-    case native, tabs, history, undoRedo, desktops, zoom, disabled
+    case native, vertical, verticalReversed, tabs, history, undoRedo, desktops, zoom, disabled
 
     var title: String {
         switch self {
         case .native: return "默认横向滚动"
+        case .vertical: return "上下滚动（像主滚轮）"
+        case .verticalReversed: return "上下滚动（反向）"
         case .tabs: return "上一个 / 下一个标签页"
         case .history: return "浏览器后退 / 前进"
         case .undoRedo: return "撤销 / 重做"
@@ -20,6 +22,8 @@ enum HorizontalWheelPreset: Int, CaseIterable {
     var pair: (left: String, right: String) {
         switch self {
         case .native: return ("", "")
+        case .vertical: return ("scroll up", "scroll down")
+        case .verticalReversed: return ("scroll down", "scroll up")
         case .tabs: return ("ctrl+shift+tab", "ctrl+tab")
         case .history: return ("cmd+[", "cmd+]")
         case .undoRedo: return ("cmd+z", "shift+cmd+z")

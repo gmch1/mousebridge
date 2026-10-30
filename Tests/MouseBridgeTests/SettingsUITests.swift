@@ -28,6 +28,26 @@ final class SettingsUITests: XCTestCase {
         }
     }
 
+    func testVerticalScrollPresetAndSwapKeepRecognizableBindings() async throws {
+        try await MainActor.run {
+            _ = NSApplication.shared
+            let mapping = MouseMappingView()
+            mapping.select(.horizontal)
+            mapping.wheelPresetPicker.selectItem(withTitle: "上下滚动（像主滚轮）")
+            NSApp.sendAction(mapping.wheelPresetPicker.action!, to: mapping.wheelPresetPicker.target, from: mapping.wheelPresetPicker)
+            XCTAssertEqual(mapping.horizontalLeftField.stringValue, "scroll up")
+            XCTAssertEqual(mapping.horizontalRightField.stringValue, "scroll down")
+            XCTAssertEqual(mapping.horizontalLeftField.popup.titleOfSelectedItem, "向上滚动")
+            let swap = try XCTUnwrap(Self.descendants(mapping).compactMap { $0 as? NSButton }.first { $0.title == "交换左右动作" })
+            swap.performClick(nil)
+            XCTAssertEqual(mapping.horizontalLeftField.stringValue, "scroll down")
+            XCTAssertEqual(mapping.horizontalRightField.stringValue, "scroll up")
+            XCTAssertEqual(mapping.wheelPresetPicker.titleOfSelectedItem, "上下滚动（反向）")
+            let ordinary = ShortcutActionField(label: "中键")
+            XCTAssertFalse(ordinary.popup.itemTitles.contains("向上滚动"))
+        }
+    }
+
     func testPagesPreserveEditsAndFitResizableWindow() async throws {
         try await MainActor.run {
             _ = NSApplication.shared
