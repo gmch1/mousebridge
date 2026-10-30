@@ -1,6 +1,6 @@
 # Changelog
 
-## Unreleased
+## 0.2.6 — 2026-10-30
 
 - Add an interactive mouse schematic with selectable middle/side buttons and
   a horizontal thumb-wheel editor, referencing OpenLogi's control-selection UI.
@@ -17,6 +17,9 @@
 - Simplify the menu to device status, Settings, Pause, Check for Updates and Quit;
   move automatic update preferences, permission details and About into General.
 - Open General on first settings access when Accessibility permission is missing.
+
+- Validation: 35 macOS XCTest cases and 13 publication tests pass. Physical
+  MX Master thumb-wheel behavior still needs validation on real hardware.
 
 ## 0.2.5 — 2026-10-29
 
