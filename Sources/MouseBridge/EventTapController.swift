@@ -5,7 +5,6 @@
 
 import ApplicationServices
 import AppKit
-import Darwin
 import Foundation
 
 final class EventTapController {
@@ -17,6 +16,7 @@ final class EventTapController {
     private var configProvider: () -> AppConfig
     private var enabledProvider: () -> Bool
     private var trackpadClickHandler: () -> Bool
+    private let clickSourceProvider: (CGEvent) -> EventDeviceResolver.Kind
     private var lastTouchTime = -Double.greatestFiniteMagnitude
     private var touchingCount = 0
     private var lastScrollWasMouse = true
@@ -33,12 +33,14 @@ final class EventTapController {
         configProvider: @escaping () -> AppConfig,
         enabledProvider: @escaping () -> Bool,
         trackpadClickHandler: @escaping () -> Bool = { false },
+        clickSourceProvider: @escaping (CGEvent) -> EventDeviceResolver.Kind = { EventDeviceResolver.shared.kind(for: $0) },
         actionExecutor: @escaping (String, CGPoint) -> Void = { ShortcutExecutor.execute($0, at: $1) },
         uptime: @escaping () -> Double = { ProcessInfo.processInfo.systemUptime }
     ) {
         self.configProvider = configProvider
         self.enabledProvider = enabledProvider
         self.trackpadClickHandler = trackpadClickHandler
+        self.clickSourceProvider = clickSourceProvider
         self.actionExecutor = actionExecutor
         self.uptime = uptime
     }
@@ -75,7 +77,7 @@ final class EventTapController {
         CFRunLoopAddSource(CFRunLoopGetMain(), source, .commonModes)
         CGEvent.tapEnable(tap: newTap, enable: true)
         DiagnosticLog.shared.write("active event tap created mask=\(mask)")
-        DiagnosticLog.shared.write("scroll IOHID SPI available=\(ScrollEventSPI.shared.isAvailable)")
+        DiagnosticLog.shared.write("scroll IOHID SPI available=\(HIDEventBridge.shared.isAvailable)")
 
         if monitorGestures { startGestureTap() }
         if DiagnosticLog.verboseEvents { scheduleSelfProbe() }
@@ -165,9 +167,13 @@ final class EventTapController {
         let config = configProvider()
 
         if type == .leftMouseDown || type == .rightMouseDown {
-            if trackpadClickHandler() {
+            // Finger contact alone cannot identify which device was clicked.
+            // Unknown/synthetic sources must not consume an armed trackpad gesture.
+            let source = config.trackpadGestureEnabled ? clickSourceProvider(event) : .unknown
+            if source == .trackpad && trackpadClickHandler() {
                 DiagnosticLog.shared.writeEvent("trackpad physical click gesture triggered")
             }
+            DiagnosticLog.shared.writeEvent("physical click source=\(source.rawValue)")
             // Preserve the physical click. The configured shortcut is an
             // additional action, matching TapBind's behavior.
             return Unmanaged.passUnretained(event)
@@ -259,7 +265,7 @@ final class EventTapController {
         event.setIntegerValueField(.scrollWheelEventDeltaAxis2, value: 0)
         event.setIntegerValueField(.scrollWheelEventPointDeltaAxis2, value: 0)
         event.setDoubleValueField(.scrollWheelEventFixedPtDeltaAxis2, value: 0)
-        let spi = ScrollEventSPI.shared
+        let spi = HIDEventBridge.shared
         if let hid = spi.copyHIDEvent(from: event) {
             spi.setFloatValue(hid, field: ioHIDEventFieldScrollX, value: 0)
             spi.releaseHIDEvent(hid)
@@ -282,7 +288,7 @@ final class EventTapController {
             + multiplier * event.getIntegerValueField(.scrollWheelEventPointDeltaAxis2)
         let fixed = event.getDoubleValueField(.scrollWheelEventFixedPtDeltaAxis1)
             + Double(multiplier) * event.getDoubleValueField(.scrollWheelEventFixedPtDeltaAxis2)
-        let spi = ScrollEventSPI.shared
+        let spi = HIDEventBridge.shared
         let hid = spi.copyHIDEvent(from: event)
         defer { if let hid { spi.releaseHIDEvent(hid) } }
         let hidX = hid.flatMap { spi.floatValue($0, field: ioHIDEventFieldScrollX) } ?? 0
@@ -307,7 +313,7 @@ final class EventTapController {
 
     private func transformScrollInPlace(_ event: CGEvent, config: AppConfig, continuous: Bool) {
         guard config.reverseVerticalScroll || config.reverseHorizontalScroll || config.scrollLines > 0 else { return }
-        let spi = ScrollEventSPI.shared
+        let spi = HIDEventBridge.shared
         let hidEvent = (config.reverseVerticalScroll || config.reverseHorizontalScroll) ? spi.copyHIDEvent(from: event) : nil
         defer { if let hidEvent { spi.releaseHIDEvent(hidEvent) } }
         let beforeAxis1 = event.getIntegerValueField(.scrollWheelEventDeltaAxis1)
@@ -379,58 +385,6 @@ final class EventTapController {
 private let ioHIDEventFieldScrollX: UInt32 = UInt32(6 << 16)
 private let ioHIDEventFieldScrollY: UInt32 = UInt32(6 << 16) | 1
 
-private final class ScrollEventSPI {
-    typealias CopyHIDEvent = @convention(c) (UnsafeRawPointer?) -> UnsafeMutableRawPointer?
-    typealias GetFloatValue = @convention(c) (UnsafeRawPointer?, UInt32) -> Double
-    typealias SetFloatValue = @convention(c) (UnsafeMutableRawPointer?, UInt32, Double) -> Void
-
-    static let shared = ScrollEventSPI()
-
-    private let coreGraphicsHandle: UnsafeMutableRawPointer?
-    private let ioKitHandle: UnsafeMutableRawPointer?
-    private let copyFunction: CopyHIDEvent?
-    private let getFunction: GetFloatValue?
-    private let setFunction: SetFloatValue?
-
-    private init() {
-        coreGraphicsHandle = dlopen("/System/Library/Frameworks/CoreGraphics.framework/CoreGraphics", RTLD_LAZY | RTLD_LOCAL)
-        ioKitHandle = dlopen("/System/Library/Frameworks/IOKit.framework/IOKit", RTLD_LAZY | RTLD_LOCAL)
-        if let symbol = coreGraphicsHandle.flatMap({ dlsym($0, "CGEventCopyIOHIDEvent") }) {
-            copyFunction = unsafeBitCast(symbol, to: CopyHIDEvent.self)
-        } else {
-            copyFunction = nil
-        }
-        if let symbol = ioKitHandle.flatMap({ dlsym($0, "IOHIDEventGetFloatValue") }) {
-            getFunction = unsafeBitCast(symbol, to: GetFloatValue.self)
-        } else {
-            getFunction = nil
-        }
-        if let symbol = ioKitHandle.flatMap({ dlsym($0, "IOHIDEventSetFloatValue") }) {
-            setFunction = unsafeBitCast(symbol, to: SetFloatValue.self)
-        } else {
-            setFunction = nil
-        }
-    }
-
-    var isAvailable: Bool { copyFunction != nil && getFunction != nil && setFunction != nil }
-
-    func copyHIDEvent(from event: CGEvent) -> UnsafeMutableRawPointer? {
-        guard isAvailable else { return nil }
-        return copyFunction?(Unmanaged.passUnretained(event).toOpaque())
-    }
-
-    func releaseHIDEvent(_ event: UnsafeMutableRawPointer) {
-        Unmanaged<AnyObject>.fromOpaque(event).release()
-    }
-
-    func floatValue(_ event: UnsafeRawPointer, field: UInt32) -> Double? {
-        getFunction?(event, field)
-    }
-
-    func setFloatValue(_ event: UnsafeMutableRawPointer, field: UInt32, value: Double) {
-        setFunction?(event, field, value)
-    }
-}
 
 private let eventTapCallback: CGEventTapCallBack = { _, type, event, userInfo in
     guard let userInfo else { return Unmanaged.passUnretained(event) }

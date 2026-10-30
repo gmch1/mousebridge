@@ -49,3 +49,20 @@ vector schematic; OpenLogi's brand assets are not redistributed.
 CI verifies synthetic input and layout. Physical MX Master thumb-wheel behavior
 still needs validation on the user's Mac, including natural-scrolling direction
 and coexistence with other mouse utilities.
+
+## Physical-click device identity
+
+The click-source resolver also adapts OpenLogi's
+[`crates/openlogi-hook/src/macos/sender.rs`](https://github.com/AprilNEA/OpenLogi/blob/433e4146647f6990c95bc5fc94d3b1c8cf7de2c1/crates/openlogi-hook/src/macos/sender.rs),
+inspected at `433e4146647f6990c95bc5fc94d3b1c8cf7de2c1` (MIT).
+`CGEventCopyIOHIDEvent` and `IOHIDEventGetSenderID` resolve the producing service;
+the registry's `Product` property (including parent services) distinguishes a
+trackpad from a mouse interface. The SPI is loaded dynamically. Missing sender
+IDs, unavailable symbols, or unresolved identities leave physical clicks intact
+without triggering or consuming a trackpad gesture. Recognized identities are
+cached in a bounded map; unknown lookups can recover on a later click.
+
+This applies only to left/right clicks while trackpad shortcuts are enabled;
+scroll classification and multitouch tap recognition are unchanged. CI checks
+mouse/unknown/trackpad routing with injected source facts. Built-in and external
+trackpad click attribution still requires hardware validation on supported Macs.
