@@ -1,5 +1,19 @@
 # Changelog
 
+## 0.2.8 — 2026-10-30
+
+- Prevent external mouse clicks from triggering trackpad multi-finger shortcuts
+  while fingers rest on the trackpad. Resolve click origin using the HID sender
+  and device identity, following OpenLogi's implementation. Unknown sources pass
+  through without consuming the armed trackpad gesture.
+- Preserve successfully loaded settings when the startup configuration rewrite
+  fails. Distinguish write/read errors from malformed JSON; only malformed JSON
+  is moved to a corrupt-config backup.
+- Include the OpenLogi MIT license in the application bundle.
+
+- Validation: 47 macOS XCTest cases and 13 publication tests pass. Built-in and
+  external trackpad click attribution still needs hardware regression testing.
+
 ## 0.2.7 — 2026-10-30
 
 - Add normal and reversed vertical-scrolling presets for the horizontal thumb
