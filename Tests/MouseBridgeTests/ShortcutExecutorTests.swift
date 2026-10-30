@@ -65,9 +65,10 @@ final class ShortcutExecutorTests: XCTestCase {
     func testInjectedClicksPassThroughWithoutRetriggeringMappings() throws {
         var trackpadCalls = 0
         let controller = EventTapController(
-            configProvider: { AppConfig(middleAction: "none") },
+            configProvider: { AppConfig(middleAction: "none", trackpadGestureEnabled: true) },
             enabledProvider: { true },
-            trackpadClickHandler: { trackpadCalls += 1; return true }
+            trackpadClickHandler: { trackpadCalls += 1; return true },
+            clickSourceProvider: { _ in .trackpad }
         )
         for action in ["cmd+left click", "right click", "middle click"] {
             let events = try XCTUnwrap(ShortcutExecutor.makeEvents(action, at: .zero))
@@ -78,7 +79,7 @@ final class ShortcutExecutorTests: XCTestCase {
         }
         XCTAssertEqual(trackpadCalls, 0)
 
-        // Real clicks still reach the trackpad gesture handler.
+        // A click identified as trackpad input still reaches the gesture handler.
         let physical = try XCTUnwrap(CGEvent(mouseEventSource: nil, mouseType: .leftMouseDown,
                                             mouseCursorPosition: .zero, mouseButton: .left))
         XCTAssertNotNil(controller.handle(type: .leftMouseDown, event: physical))

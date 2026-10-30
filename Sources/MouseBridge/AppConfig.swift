@@ -153,36 +153,55 @@ final class ConfigStore {
     private var watcher: DispatchSourceFileSystemObject?
     private var reloadWorkItem: DispatchWorkItem?
 
-    private init() {
+    private convenience init() {
         let applicationSupport = FileManager.default.urls(for: .applicationSupportDirectory, in: .userDomainMask)[0]
-        directoryURL = applicationSupport.appendingPathComponent("MouseBridge", isDirectory: true)
+        self.init(
+            directoryURL: applicationSupport.appendingPathComponent("MouseBridge", isDirectory: true),
+            legacyURL: applicationSupport.appendingPathComponent("LogiLite", isDirectory: true).appendingPathComponent("config.json")
+        )
+    }
+
+    init(directoryURL: URL, legacyURL: URL? = nil) {
+        self.directoryURL = directoryURL
         fileURL = directoryURL.appendingPathComponent("config.json")
-        let legacyURL = applicationSupport
-            .appendingPathComponent("LogiLite", isDirectory: true)
-            .appendingPathComponent("config.json")
+        do {
+            try FileManager.default.createDirectory(at: directoryURL, withIntermediateDirectories: true)
+        } catch {
+            lastError = ConfigStoreError.createDirectory(error)
+            return
+        }
 
         do {
-            do {
-                try FileManager.default.createDirectory(at: directoryURL, withIntermediateDirectories: true)
-            } catch {
-                throw ConfigStoreError.createDirectory(error)
-            }
             if !FileManager.default.fileExists(atPath: fileURL.path),
+               let legacyURL,
                FileManager.default.fileExists(atPath: legacyURL.path) {
                 try FileManager.default.copyItem(at: legacyURL, to: fileURL)
             }
-            if FileManager.default.fileExists(atPath: fileURL.path) {
-                config = try Self.readConfig(at: fileURL)
-                // Rewrite successfully decoded legacy schemas in canonical v4
-                // form so removed keys do not linger indefinitely.
-                try config.prettyJSONData().write(to: fileURL, options: .atomic)
-            } else {
-                try config.prettyJSONData().write(to: fileURL, options: .atomic)
-            }
         } catch {
-            lastError = error
-            preserveCorruptConfigIfNeeded()
-            config = AppConfig()
+            lastError = ConfigStoreError.write(error)
+            return
+        }
+
+        if FileManager.default.fileExists(atPath: fileURL.path) {
+            do {
+                config = try Self.readConfig(at: fileURL)
+            } catch {
+                lastError = error
+                // Only a decoding failure proves the file is malformed. An I/O
+                // error must not rename a potentially valid configuration.
+                if let storeError = error as? ConfigStoreError, case .decode = storeError {
+                    preserveCorruptConfigIfNeeded()
+                }
+                return
+            }
+        }
+
+        do {
+            // A canonical rewrite is best effort: keep the decoded settings if
+            // the directory is read-only, full, or temporarily unavailable.
+            try config.prettyJSONData().write(to: fileURL, options: .atomic)
+        } catch {
+            lastError = ConfigStoreError.write(error)
         }
     }
 
