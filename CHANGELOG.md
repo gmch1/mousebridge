@@ -1,11 +1,14 @@
 # Changelog
 
-## Unreleased
+## 0.2.7 — 2026-10-30
 
 - Add normal and reversed vertical-scrolling presets for the horizontal thumb
   wheel, with per-direction scroll actions in the custom editor and CLI.
 - Preserve wheel distance and event units while moving X into Y, without the
   shortcut cooldown; apply the existing main-wheel reversal and line settings.
+
+- Validation: 41 macOS XCTest cases and 13 publication tests pass. Physical
+  MX Master wheel behavior still needs validation on real hardware.
 
 ## 0.2.6 — 2026-10-30
 
