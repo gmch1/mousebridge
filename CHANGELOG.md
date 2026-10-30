@@ -1,5 +1,12 @@
 # Changelog
 
+## Unreleased
+
+- Add normal and reversed vertical-scrolling presets for the horizontal thumb
+  wheel, with per-direction scroll actions in the custom editor and CLI.
+- Preserve wheel distance and event units while moving X into Y, without the
+  shortcut cooldown; apply the existing main-wheel reversal and line settings.
+
 ## 0.2.6 — 2026-10-30
 
 - Add an interactive mouse schematic with selectable middle/side buttons and

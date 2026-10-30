@@ -165,7 +165,10 @@ In Safari's Tabs settings, enable “⌘-click opens a link in a new tab” and 
 
 ## MX Master horizontal thumb wheel
 
-Select the ↔ hotspot on the Mouse page. Paired presets cover tabs, browser
+Select the ↔ hotspot on the Mouse page. Choose the vertical-scrolling preset to
+use the side wheel like the main wheel; a reversed preset and Swap are available.
+This preserves the incoming distance, follows main-wheel reversal/line settings,
+and bypasses the discrete-action cooldown. Other paired presets cover tabs, browser
 history, undo/redo, desktops and zoom. Custom mode assigns each direction a
 shortcut, click, native behavior or disabled action; Swap exchanges the bindings.
 Click Save and Apply when finished.
@@ -175,10 +178,13 @@ Click Save and Apply when finished.
 /Applications/MouseBridge.app/Contents/MacOS/MouseBridge config set horizontal-right 'ctrl+tab'
 ```
 
+For vertical scrolling via CLI, set `horizontal-left` to `"scroll up"` and
+`horizontal-right` to `"scroll down"`. These actions are specific to wheel bindings.
+
 Schema 4 migration preserves native horizontal scrolling by default. Directions
 follow delivered macOS X-axis scroll events; Natural Scrolling may change their
 physical interpretation. Horizontal reversal applies only to unbound scrolling.
-Each direction has a 200 ms cooldown. Bindings also affect other horizontal/tilt
+Keyboard/click actions have a 200 ms cooldown per direction. Bindings also affect other horizontal/tilt
 mouse wheels, without per-device profiles. Continuous devices require Input
 Monitoring; the existing trackpad classifier is retained. Synthetic-event tests
 pass in CI; physical MX Master wheel behavior still needs validation. See

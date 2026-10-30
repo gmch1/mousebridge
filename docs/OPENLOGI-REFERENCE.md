@@ -31,12 +31,18 @@ reverse-horizontal toggle applies to unbound native scrolling only.
 The HID++ increment threshold is not copied onto pixel/line CGEvent deltas:
 those units are not interchangeable. One nonzero mapped packet can trigger an
 action; subsequent packets in that direction are consumed during the cooldown.
-No delayed backlog is queued. Unbound directions retain native scrolling; mixed
+No delayed backlog is queued. The vertical-scrolling presets follow OpenLogi's
+`ScrollBinding` distinction: continuous scroll output bypasses the action
+cooldown. MouseBridge moves each X delta into Y in place, retaining the original
+line/fixed-point/pixel encodings and any existing Y/Z movement; it then applies
+the normal main-wheel reversal and discrete-line settings.
+
+Unbound directions retain native scrolling; mixed
 axis events preserve vertical scrolling. Existing mouse/trackpad classification
 is used; continuous devices require Input Monitoring for this path.
 
-Only presets expressible by the existing keyboard/click action executor are
-shown. Device diversion, wheel-touch taps, media-key actions and per-device
+Presets use the existing keyboard/click action executor or the wheel-specific
+`scroll up` / `scroll down` actions. Device diversion, wheel-touch taps, media-key actions and per-device
 profiles are not implemented by this change. The diagram is an original AppKit
 vector schematic; OpenLogi's brand assets are not redistributed.
 
