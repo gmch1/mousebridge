@@ -5,7 +5,7 @@ import XCTest
 @testable import MouseBridge
 
 final class ReviewRegressionTests: XCTestCase {
-    private func middle(_ type: CGEventType) throws -> CGEvent {
+    private static func middle(_ type: CGEventType) throws -> CGEvent {
         try XCTUnwrap(CGEvent(mouseEventSource: nil, mouseType: type,
             mouseCursorPosition: .zero, mouseButton: .center))
     }
@@ -14,9 +14,9 @@ final class ReviewRegressionTests: XCTestCase {
         var config = AppConfig(middleAction: "")
         let controller = EventTapController(configProvider: { config },
             enabledProvider: { true }, actionExecutor: { _, _ in })
-        XCTAssertNotNil(controller.handle(type: .otherMouseDown, event: try middle(.otherMouseDown)))
+        XCTAssertNotNil(controller.handle(type: .otherMouseDown, event: try Self.middle(.otherMouseDown)))
         config.middleAction = "cmd+r"
-        XCTAssertNotNil(controller.handle(type: .otherMouseUp, event: try middle(.otherMouseUp)),
+        XCTAssertNotNil(controller.handle(type: .otherMouseUp, event: try Self.middle(.otherMouseUp)),
             "An app that received the physical down must receive its matching up.")
     }
 
@@ -24,9 +24,9 @@ final class ReviewRegressionTests: XCTestCase {
         var enabled = true
         let controller = EventTapController(configProvider: { AppConfig(middleAction: "cmd+r") },
             enabledProvider: { enabled }, actionExecutor: { _, _ in })
-        XCTAssertNil(controller.handle(type: .otherMouseDown, event: try middle(.otherMouseDown)))
+        XCTAssertNil(controller.handle(type: .otherMouseDown, event: try Self.middle(.otherMouseDown)))
         enabled = false
-        XCTAssertNil(controller.handle(type: .otherMouseUp, event: try middle(.otherMouseUp)),
+        XCTAssertNil(controller.handle(type: .otherMouseUp, event: try Self.middle(.otherMouseUp)),
             "Pausing must not leak an orphan physical up into the application.")
     }
 
@@ -42,7 +42,7 @@ final class ReviewRegressionTests: XCTestCase {
             let config = store.config
             let controller = EventTapController(configProvider: { config },
                 enabledProvider: { true }, actionExecutor: { _, _ in })
-            XCTAssertNotNil(controller.handle(type: .otherMouseDown, event: try middle(.otherMouseDown)),
+            XCTAssertNotNil(controller.handle(type: .otherMouseDown, event: try Self.middle(.otherMouseDown)),
                 "An unexecutable action loaded from JSON must not swallow the button.")
         }
     }
@@ -58,7 +58,7 @@ final class ReviewRegressionTests: XCTestCase {
             let window = try XCTUnwrap(controller.window)
             defer { window.close() }
             let root = try XCTUnwrap(window.contentView)
-            let views = descendants(root)
+            let views = Self.descendants(root)
             let mapping = try XCTUnwrap(views.compactMap { $0 as? MouseMappingView }.first)
             // User edits one field while CLI or an editor updates another.
             mapping.backField.stringValue = "cmd+t"
@@ -74,7 +74,7 @@ final class ReviewRegressionTests: XCTestCase {
         }
     }
 
-    @MainActor private func descendants(_ root: NSView) -> [NSView] {
+    @MainActor private static func descendants(_ root: NSView) -> [NSView] {
         [root] + root.subviews.flatMap { descendants($0) }
     }
 }
