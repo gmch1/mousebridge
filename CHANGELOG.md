@@ -1,5 +1,12 @@
 # Changelog
 
+## 0.2.9 — 2026-11-01
+
+- Label the native mouse button action as “默认行为（不设置）” to make
+  clearing a shortcut mapping easier to find.
+- Explain the difference between preserving the original button action and
+  disabling the button in the middle and side button settings.
+
 ## 0.2.8 — 2026-10-30
 
 - Prevent external mouse clicks from triggering trackpad multi-finger shortcuts
