@@ -7,7 +7,7 @@ import AppKit
 final class ShortcutActionField: NSView, NSTextFieldDelegate {
     var onChange: (() -> Void)?
     private static let commonPresets: [(String, String)] = [
-        ("默认行为", ""), ("不执行任何操作", "none"),
+        ("默认行为（不设置）", ""), ("不执行任何操作", "none"),
         ("后台打开链接（⌘ + 点击）", "cmd+left click"),
         ("刷新（⌘R）", "cmd+r"), ("关闭标签页（⌘W）", "cmd+w"),
         ("后退（⌘[）", "cmd+["), ("前进（⌘]）", "cmd+]"),

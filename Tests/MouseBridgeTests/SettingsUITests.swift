@@ -24,7 +24,7 @@ final class SettingsUITests: XCTestCase {
             field.stringValue = "none"
             XCTAssertEqual(field.popup.titleOfSelectedItem, "不执行任何操作")
             field.stringValue = ""
-            XCTAssertEqual(field.popup.titleOfSelectedItem, "默认行为")
+            XCTAssertEqual(field.popup.titleOfSelectedItem, "默认行为（不设置）")
         }
     }
 

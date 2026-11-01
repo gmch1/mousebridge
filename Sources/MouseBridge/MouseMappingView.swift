@@ -46,9 +46,9 @@ final class MouseMappingView: NSView {
         editor.addArrangedSubview(controlPicker)
         editor.addArrangedSubview(subtitle)
 
-        let clickHelp = "默认行为保留原来的按键功能。选择常用动作，也可以输入自定义快捷键。"
+        let clickHelp = "选择“默认行为（不设置）”保留原来的按键功能；选择“不执行任何操作”屏蔽此按键。也可以选择常用动作或输入自定义快捷键。"
         panels = [
-            panel([label("点击中键时"), middleField, label("选择“后台打开链接”可模拟 ⌘ + 点击，打开方式取决于浏览器设置。", small: true)]),
+            panel([label("点击中键时"), middleField, label(clickHelp, small: true), label("选择“后台打开链接”可模拟 ⌘ + 点击，打开方式取决于浏览器设置。", small: true)]),
             panel([label("按下后退侧键时"), backField, label(clickHelp, small: true)]),
             panel([label("按下前进侧键时"), forwardField, label(clickHelp, small: true)]),
         ]
