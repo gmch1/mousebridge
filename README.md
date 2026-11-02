@@ -147,6 +147,7 @@ Configuration is stored at:
 /Applications/MouseBridge.app/Contents/MacOS/MouseBridge config set trackpad-fingers 3
 /Applications/MouseBridge.app/Contents/MacOS/MouseBridge config set trackpad-action cmd+w
 /Applications/MouseBridge.app/Contents/MacOS/MouseBridge config set scroll-lines 4
+/Applications/MouseBridge.app/Contents/MacOS/MouseBridge config set horizontal-scroll-lines 6
 /Applications/MouseBridge.app/Contents/MacOS/MouseBridge config set dpi 1200
 /Applications/MouseBridge.app/Contents/MacOS/MouseBridge launch-at-login status
 /Applications/MouseBridge.app/Contents/MacOS/MouseBridge launch-at-login enable
@@ -167,8 +168,10 @@ In Safari's Tabs settings, enable “⌘-click opens a link in a new tab” and 
 
 Select the ↔ hotspot on the Mouse page. Choose the vertical-scrolling preset to
 use the side wheel like the main wheel; a reversed preset and Swap are available.
-This preserves the incoming distance, follows main-wheel reversal/line settings,
-and bypasses the discrete-action cooldown. Other paired presets cover tabs, browser
+This preserves the incoming distance, follows main-wheel reversal settings, and
+bypasses the discrete-action cooldown. Lines per detent default to the main-wheel
+setting (0) and can be overridden separately for the side wheel while either
+direction is bound to vertical scrolling. Other paired presets cover tabs, browser
 history, undo/redo, desktops and zoom. Custom mode assigns each direction a
 shortcut, click, native behavior or disabled action; Swap exchanges the bindings.
 Click Save and Apply when finished.
@@ -180,8 +183,10 @@ Click Save and Apply when finished.
 
 For vertical scrolling via CLI, set `horizontal-left` to `"scroll up"` and
 `horizontal-right` to `"scroll down"`. These actions are specific to wheel bindings.
+`horizontal-scroll-lines` (0–20, 0 = follow the main wheel) then controls the
+side wheel's lines per detent independently.
 
-Schema 4 migration preserves native horizontal scrolling by default. Directions
+Schema migration (4/5) preserves native horizontal scrolling by default. Directions
 follow delivered macOS X-axis scroll events; Natural Scrolling may change their
 physical interpretation. Horizontal reversal applies only to unbound scrolling.
 Keyboard/click actions have a 200 ms cooldown per direction. Bindings also affect other horizontal/tilt

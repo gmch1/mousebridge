@@ -35,7 +35,10 @@ No delayed backlog is queued. The vertical-scrolling presets follow OpenLogi's
 `ScrollBinding` distinction: continuous scroll output bypasses the action
 cooldown. MouseBridge moves each X delta into Y in place, retaining the original
 line/fixed-point/pixel encodings and any existing Y/Z movement; it then applies
-the normal main-wheel reversal and discrete-line settings.
+the normal main-wheel reversal and discrete-line settings. Since schema 5 the
+discrete-line setting may diverge for the thumb wheel: `horizontalScrollLines`
+(0 = follow the main wheel) overrides lines per detent for redirected packets
+only, while the main wheel keeps `scrollLines`.
 
 Unbound directions retain native scrolling; mixed
 axis events preserve vertical scrolling. Existing mouse/trackpad classification
