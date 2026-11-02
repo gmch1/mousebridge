@@ -255,13 +255,13 @@ final class EventTapController {
         return nil
     }
 
-    /// Consume only the mapped X axis. Preserve Y/Z in diagonal wheel events.
     private enum HorizontalScrollOutcome {
         case passthrough
         case consumed
         case redirected
     }
 
+    /// Consume only the mapped X axis. Preserve Y/Z in diagonal wheel events.
     private func mapHorizontalScroll(_ event: CGEvent, config: AppConfig, now: Double) -> HorizontalScrollOutcome {
         let fixed = event.getDoubleValueField(.scrollWheelEventFixedPtDeltaAxis2)
         let point = event.getIntegerValueField(.scrollWheelEventPointDeltaAxis2)

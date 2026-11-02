@@ -70,7 +70,8 @@ final class MouseMappingView: NSView {
         thumbWheelLinesSlider.setAccessibilityLabel("侧边滚轮垂直滚动行数")
         thumbWheelLinesValue.font = .monospacedDigitSystemFont(ofSize: 12, weight: .regular)
         thumbWheelLinesValue.alignment = .right
-        let linesTitle = label("垂直滚动行数")
+        let linesTitle = NSTextField(labelWithString: "垂直滚动行数")
+        linesTitle.font = .systemFont(ofSize: 12, weight: .medium)
         linesTitle.alignment = .right
         linesTitle.widthAnchor.constraint(equalToConstant: 90).isActive = true
         thumbWheelLinesSlider.widthAnchor.constraint(greaterThanOrEqualToConstant: 160).isActive = true
