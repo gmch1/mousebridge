@@ -222,8 +222,13 @@ final class EventTapController {
                 "reverseV=\(config.reverseVerticalScroll) reverseH=\(config.reverseHorizontalScroll)"
             )
             if isMouse {
-                if mapHorizontalScroll(event, config: config, now: now) { return nil }
-                transformScrollInPlace(event, config: config, continuous: continuous)
+                let outcome = mapHorizontalScroll(event, config: config, now: now)
+                if outcome == .consumed { return nil }
+                // A redirected thumb wheel may override the main-wheel lines.
+                let lines = outcome == .redirected && config.horizontalScrollLines > 0
+                    ? config.horizontalScrollLines
+                    : config.scrollLines
+                transformScrollInPlace(event, config: config, continuous: continuous, lines: lines)
             }
             return Unmanaged.passUnretained(event)
         }
@@ -251,15 +256,21 @@ final class EventTapController {
     }
 
     /// Consume only the mapped X axis. Preserve Y/Z in diagonal wheel events.
-    private func mapHorizontalScroll(_ event: CGEvent, config: AppConfig, now: Double) -> Bool {
+    private enum HorizontalScrollOutcome {
+        case passthrough
+        case consumed
+        case redirected
+    }
+
+    private func mapHorizontalScroll(_ event: CGEvent, config: AppConfig, now: Double) -> HorizontalScrollOutcome {
         let fixed = event.getDoubleValueField(.scrollWheelEventFixedPtDeltaAxis2)
         let point = event.getIntegerValueField(.scrollWheelEventPointDeltaAxis2)
         let axis = event.getIntegerValueField(.scrollWheelEventDeltaAxis2)
         let delta = fixed != 0 ? fixed : (point != 0 ? Double(point) : Double(axis))
-        guard let decision = horizontalMapper.process(delta: delta, config: config, now: now) else { return false }
+        guard let decision = horizontalMapper.process(delta: delta, config: config, now: now) else { return .passthrough }
         if let direction = decision.verticalDirection {
             Self.redirectHorizontalScrollToVertical(event, multiplier: Int64(direction) * (delta > 0 ? 1 : -1))
-            return false // Continue through the ordinary main-wheel settings.
+            return .redirected // Continue through the ordinary main-wheel settings.
         }
         if let action = decision.action { actionExecutor(action, event.location) }
         event.setIntegerValueField(.scrollWheelEventDeltaAxis2, value: 0)
@@ -271,12 +282,13 @@ final class EventTapController {
             spi.releaseHIDEvent(hid)
         }
         DiagnosticLog.shared.writeEvent("horizontal mapping delta=\(delta) action=\(decision.action ?? "<suppressed>")")
-        return event.getIntegerValueField(.scrollWheelEventDeltaAxis1) == 0
+        let noOtherAxes = event.getIntegerValueField(.scrollWheelEventDeltaAxis1) == 0
             && event.getIntegerValueField(.scrollWheelEventPointDeltaAxis1) == 0
             && event.getDoubleValueField(.scrollWheelEventFixedPtDeltaAxis1) == 0
             && event.getIntegerValueField(.scrollWheelEventDeltaAxis3) == 0
             && event.getIntegerValueField(.scrollWheelEventPointDeltaAxis3) == 0
             && event.getDoubleValueField(.scrollWheelEventFixedPtDeltaAxis3) == 0
+        return noOtherAxes ? .consumed : .passthrough
     }
 
     /// Move the original X distance into Y in the same units, keeping existing Y/Z.
@@ -311,8 +323,8 @@ final class EventTapController {
         }
     }
 
-    private func transformScrollInPlace(_ event: CGEvent, config: AppConfig, continuous: Bool) {
-        guard config.reverseVerticalScroll || config.reverseHorizontalScroll || config.scrollLines > 0 else { return }
+    private func transformScrollInPlace(_ event: CGEvent, config: AppConfig, continuous: Bool, lines: Int) {
+        guard config.reverseVerticalScroll || config.reverseHorizontalScroll || lines > 0 else { return }
         let spi = HIDEventBridge.shared
         let hidEvent = (config.reverseVerticalScroll || config.reverseHorizontalScroll) ? spi.copyHIDEvent(from: event) : nil
         defer { if let hidEvent { spi.releaseHIDEvent(hidEvent) } }
@@ -330,7 +342,7 @@ final class EventTapController {
             fixed: beforeFixed1,
             continuous: continuous,
             reverse: config.reverseVerticalScroll,
-            lines: config.scrollLines
+            lines: lines
         )
         if let vertical {
             event.setIntegerValueField(.scrollWheelEventDeltaAxis1, value: vertical.axis)
@@ -368,7 +380,8 @@ final class EventTapController {
             "point1=\(beforePoint1)->\(event.getIntegerValueField(.scrollWheelEventPointDeltaAxis1)) " +
             "fixed1=\(beforeFixed1)->\(event.getDoubleValueField(.scrollWheelEventFixedPtDeltaAxis1)) " +
             "hidY=\(beforeHIDY.map { String($0) } ?? "nil")->\(afterHIDY.map { String($0) } ?? "nil") " +
-            "scrollLines=\(config.scrollLines) discreteAdjusted=\(vertical?.adjustsDiscreteStep ?? false)"
+            "scrollLines=\(config.scrollLines) thumbLines=\(config.horizontalScrollLines) effectiveLines=\(lines) " +
+            "discreteAdjusted=\(vertical?.adjustsDiscreteStep ?? false)"
         )
     }
 

@@ -27,6 +27,8 @@ final class MouseMappingView: NSView {
     private let diagram = MouseDiagramView()
     private let editor = NSStackView()
     let wheelPresetPicker = NSPopUpButton(frame: .zero, pullsDown: false)
+    let thumbWheelLinesSlider = NSSlider(value: 0, minValue: 0, maxValue: 20, target: nil, action: nil)
+    private let thumbWheelLinesValue = NSTextField(labelWithString: "跟随主滚轮")
     private var customWheelPanel: NSView!
     private let wheelSummary = NSTextField(wrappingLabelWithString: "")
     private var panels: [NSView] = []
@@ -61,10 +63,26 @@ final class MouseMappingView: NSView {
         horizontalRightField.onChange = { [weak self] in self?.refreshWheelPreset() }
         wheelSummary.font = .systemFont(ofSize: 12)
         wheelSummary.textColor = .secondaryLabelColor
+        thumbWheelLinesSlider.numberOfTickMarks = 21
+        thumbWheelLinesSlider.allowsTickMarkValuesOnly = true
+        thumbWheelLinesSlider.target = self
+        thumbWheelLinesSlider.action = #selector(thumbWheelLinesChanged)
+        thumbWheelLinesSlider.setAccessibilityLabel("侧边滚轮垂直滚动行数")
+        thumbWheelLinesValue.font = .monospacedDigitSystemFont(ofSize: 12, weight: .regular)
+        thumbWheelLinesValue.alignment = .right
+        let linesTitle = label("垂直滚动行数")
+        linesTitle.alignment = .right
+        linesTitle.widthAnchor.constraint(equalToConstant: 90).isActive = true
+        thumbWheelLinesSlider.widthAnchor.constraint(greaterThanOrEqualToConstant: 160).isActive = true
+        thumbWheelLinesValue.widthAnchor.constraint(equalToConstant: 130).isActive = true
+        let thumbWheelLinesRow = NSStackView(views: [linesTitle, thumbWheelLinesSlider, thumbWheelLinesValue])
+        thumbWheelLinesRow.orientation = .horizontal
+        thumbWheelLinesRow.alignment = .centerY
+        thumbWheelLinesRow.spacing = 10
         let swap = NSButton(title: "交换左右动作", target: self, action: #selector(swapDirections))
         swap.bezelStyle = .rounded
         let horizontal = panel([
-            label("滚动时执行"), wheelPresetPicker, wheelSummary, customWheelPanel, swap,
+            label("滚动时执行"), wheelPresetPicker, wheelSummary, thumbWheelLinesRow, customWheelPanel, swap,
             label("支持 MX Master 拇指滚轮及其他鼠标横向滚轮。方向按系统滚动方向识别，上下滚动保留拨轮幅度；快捷键动作自动限制重复触发。", small: true),
         ])
         panels.append(horizontal)
@@ -115,6 +133,7 @@ final class MouseMappingView: NSView {
         } else {
             customWheelPanel.isHidden = false
             wheelSummary.isHidden = true
+            updateThumbWheelLinesAvailability()
         }
     }
 
@@ -129,11 +148,31 @@ final class MouseMappingView: NSView {
         switch preset {
         case .native: wheelSummary.stringValue = "保留原来的横向滚动。"
         case .disabled: wheelSummary.stringValue = "左右两个方向都不执行操作。"
-        case .vertical: wheelSummary.stringValue = "向左：向上滚动\n向右：向下滚动\n跟随主滚轮的反向垂直滚动和滚动行数设置。"
-        case .verticalReversed: wheelSummary.stringValue = "向左：向下滚动\n向右：向上滚动\n跟随主滚轮的反向垂直滚动和滚动行数设置。"
+        case .vertical: wheelSummary.stringValue = "向左：向上滚动\n向右：向下滚动\n反向跟随主滚轮设置；滚动行数可单独设置，默认跟随主滚轮。"
+        case .verticalReversed: wheelSummary.stringValue = "向左：向下滚动\n向右：向上滚动\n反向跟随主滚轮设置；滚动行数可单独设置，默认跟随主滚轮。"
         case .some(let preset): wheelSummary.stringValue = "向左：\(preset.pair.left)\n向右：\(preset.pair.right)"
         case .none: wheelSummary.stringValue = ""
         }
+        updateThumbWheelLinesAvailability()
+    }
+
+    /// The per-thumb-wheel lines only apply while a direction performs vertical scrolling.
+    private func updateThumbWheelLinesAvailability() {
+        let scrollBound = HorizontalScrollMapper.verticalDirection(for: horizontalLeftField.stringValue) != nil
+            || HorizontalScrollMapper.verticalDirection(for: horizontalRightField.stringValue) != nil
+        thumbWheelLinesSlider.isEnabled = scrollBound
+    }
+
+    func setThumbWheelLines(_ value: Int) {
+        thumbWheelLinesSlider.integerValue = value
+        updateThumbWheelLinesValue()
+        updateThumbWheelLinesAvailability()
+    }
+
+    @objc private func thumbWheelLinesChanged() { updateThumbWheelLinesValue() }
+
+    private func updateThumbWheelLinesValue() {
+        thumbWheelLinesValue.stringValue = thumbWheelLinesSlider.integerValue == 0 ? "跟随主滚轮" : "\(thumbWheelLinesSlider.integerValue) 行"
     }
     @objc private func swapDirections() {
         let left = horizontalLeftField.stringValue

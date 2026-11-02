@@ -11,7 +11,7 @@ final class HorizontalScrollTests: XCTestCase {
         XCTAssertEqual(legacy.horizontalRightAction, "")
         XCTAssertEqual(legacy.middleAction, "cmd+left click")
         XCTAssertEqual(legacy.primaryDPI, 2150)
-        XCTAssertEqual(legacy.schemaVersion, 4)
+        XCTAssertEqual(legacy.schemaVersion, AppConfig.currentSchemaVersion)
         let configured = AppConfig(horizontalLeftAction: " CTRL+SHIFT+TAB ", horizontalRightAction: " CTRL+TAB ")
         XCTAssertEqual(configured.horizontalLeftAction, "ctrl+shift+tab")
         XCTAssertEqual(try JSONDecoder().decode(AppConfig.self, from: configured.prettyJSONData()), configured)
@@ -188,6 +188,39 @@ final class HorizontalScrollTests: XCTestCase {
                 }
             }
         }
+    }
+
+    func testThumbWheelLinesOverrideMainWheelSettingIndependently() throws {
+        // 0 inherits the main-wheel setting; 1-20 overrides it for redirected packets.
+        for override in [0, 6] {
+            let controller = EventTapController(
+                configProvider: {
+                    AppConfig(horizontalLeftAction: "scroll up", horizontalRightAction: "scroll down",
+                              scrollLines: 4, horizontalScrollLines: override)
+                },
+                enabledProvider: { true }
+            )
+            for x: Int32 in [1, -1] {
+                let event = try wheel(x: x)
+                XCTAssertNotNil(controller.handle(type: .scrollWheel, event: event))
+                XCTAssertEqual(event.getIntegerValueField(.scrollWheelEventDeltaAxis1), Int64(x) * Int64(override > 0 ? override : 4))
+                XCTAssertEqual(event.getIntegerValueField(.scrollWheelEventDeltaAxis2), 0)
+            }
+        }
+    }
+
+    func testThumbWheelLinesOverrideAppliesToCustomScrollBindings() throws {
+        let controller = EventTapController(
+            configProvider: {
+                AppConfig(horizontalLeftAction: "scroll up", horizontalRightAction: "cmd+]",
+                          horizontalScrollLines: 6)
+            },
+            enabledProvider: { true }
+        )
+        let event = try wheel(x: 1)
+        XCTAssertNotNil(controller.handle(type: .scrollWheel, event: event))
+        XCTAssertEqual(event.getIntegerValueField(.scrollWheelEventDeltaAxis1), 6)
+        XCTAssertEqual(event.getIntegerValueField(.scrollWheelEventDeltaAxis2), 0)
     }
 
     func testFractionalAndContinuousDistancesRetainTheirUnits() throws {

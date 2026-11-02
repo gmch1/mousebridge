@@ -34,7 +34,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         config = ConfigStore.shared.config
         ConfigStore.shared.startWatching()
         DiagnosticLog.shared.write("launch bundle=\(Bundle.main.bundlePath) pid=\(ProcessInfo.processInfo.processIdentifier)")
-        DiagnosticLog.shared.write("config back=\(config.backAction) forward=\(config.forwardAction) middle=\(config.middleAction) reverseV=\(config.reverseVerticalScroll) reverseH=\(config.reverseHorizontalScroll) scrollLines=\(config.scrollLines) dpi=\(config.primaryDPI) trackpadEnabled=\(config.trackpadGestureEnabled) trackpadFingers=\(config.trackpadFingerCount) trackpadAction=\(config.trackpadAction) trackpadTap=\(config.trackpadTapEnabled)")
+        DiagnosticLog.shared.write("config back=\(config.backAction) forward=\(config.forwardAction) middle=\(config.middleAction) reverseV=\(config.reverseVerticalScroll) reverseH=\(config.reverseHorizontalScroll) scrollLines=\(config.scrollLines) thumbLines=\(config.horizontalScrollLines) dpi=\(config.primaryDPI) trackpadEnabled=\(config.trackpadGestureEnabled) trackpadFingers=\(config.trackpadFingerCount) trackpadAction=\(config.trackpadAction) trackpadTap=\(config.trackpadTapEnabled)")
         buildStatusMenu()
         updaterController.startUpdater()
         updaterObservations = [
@@ -93,7 +93,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
             Task { @MainActor in
                 self.config = updated
                 self.multitouch.updateConfig(updated)
-                DiagnosticLog.shared.write("config changed back=\(updated.backAction) forward=\(updated.forwardAction) middle=\(updated.middleAction) reverseV=\(updated.reverseVerticalScroll) reverseH=\(updated.reverseHorizontalScroll) scrollLines=\(updated.scrollLines) dpi=\(updated.primaryDPI) trackpadEnabled=\(updated.trackpadGestureEnabled) trackpadFingers=\(updated.trackpadFingerCount) trackpadAction=\(updated.trackpadAction) trackpadTap=\(updated.trackpadTapEnabled)")
+                DiagnosticLog.shared.write("config changed back=\(updated.backAction) forward=\(updated.forwardAction) middle=\(updated.middleAction) reverseV=\(updated.reverseVerticalScroll) reverseH=\(updated.reverseHorizontalScroll) scrollLines=\(updated.scrollLines) thumbLines=\(updated.horizontalScrollLines) dpi=\(updated.primaryDPI) trackpadEnabled=\(updated.trackpadGestureEnabled) trackpadFingers=\(updated.trackpadFingerCount) trackpadAction=\(updated.trackpadAction) trackpadTap=\(updated.trackpadTapEnabled)")
                 self.applyConfiguredDPI(updated.primaryDPI, reason: "config changed")
             }
         }

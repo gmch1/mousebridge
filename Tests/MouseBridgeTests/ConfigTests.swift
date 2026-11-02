@@ -24,6 +24,7 @@ final class ConfigTests: XCTestCase {
         let config = AppConfig(
             backAction: " CMD+R ",
             scrollLines: 99,
+            horizontalScrollLines: 99,
             primaryDPI: 9999,
             trackpadFingerCount: 9,
             trackpadAction: " CMD+W ",
@@ -33,6 +34,7 @@ final class ConfigTests: XCTestCase {
         XCTAssertEqual(config.backAction, "cmd+r")
         XCTAssertEqual(config.primaryDPI, 8000)
         XCTAssertEqual(config.scrollLines, 20)
+        XCTAssertEqual(config.horizontalScrollLines, 20)
         XCTAssertEqual(config.trackpadFingerCount, 5)
         XCTAssertEqual(config.trackpadAction, "cmd+w")
         XCTAssertEqual(config.trackpadTapMaxMilliseconds, 50)
@@ -46,6 +48,7 @@ final class ConfigTests: XCTestCase {
         XCTAssertEqual(config.backAction, "cmd+r")
         XCTAssertEqual(config.primaryDPI, 1200)
         XCTAssertEqual(config.scrollLines, 0)
+        XCTAssertEqual(config.horizontalScrollLines, 0)
         XCTAssertFalse(config.trackpadGestureEnabled)
         XCTAssertEqual(config.trackpadFingerCount, 3)
         XCTAssertEqual(config.trackpadAction, "cmd+w")
@@ -107,6 +110,7 @@ final class ConfigTests: XCTestCase {
         for dpi in [100, 8000] {
             let original = AppConfig(
                 primaryDPI: dpi,
+                horizontalScrollLines: 6,
                 trackpadGestureEnabled: true,
                 trackpadFingerCount: 4,
                 trackpadAction: "cmd+w",

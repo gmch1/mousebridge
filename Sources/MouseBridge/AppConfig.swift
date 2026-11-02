@@ -4,7 +4,7 @@ import Darwin
 import Foundation
 
 struct AppConfig: Codable, Equatable, Sendable {
-    static let currentSchemaVersion = 4
+    static let currentSchemaVersion = 5
 
     var schemaVersion = Self.currentSchemaVersion
     var middleAction = ""
@@ -15,6 +15,7 @@ struct AppConfig: Codable, Equatable, Sendable {
     var reverseVerticalScroll = false
     var reverseHorizontalScroll = false
     var scrollLines = 0
+    var horizontalScrollLines = 0
     var primaryDPI = 1000
     var trackpadGestureEnabled = false
     var trackpadFingerCount = 3
@@ -33,6 +34,7 @@ struct AppConfig: Codable, Equatable, Sendable {
         reverseVerticalScroll: Bool = false,
         reverseHorizontalScroll: Bool = false,
         scrollLines: Int = 0,
+        horizontalScrollLines: Int = 0,
         primaryDPI: Int = 1000,
         trackpadGestureEnabled: Bool = false,
         trackpadFingerCount: Int = 3,
@@ -50,6 +52,7 @@ struct AppConfig: Codable, Equatable, Sendable {
         self.reverseVerticalScroll = reverseVerticalScroll
         self.reverseHorizontalScroll = reverseHorizontalScroll
         self.scrollLines = scrollLines
+        self.horizontalScrollLines = horizontalScrollLines
         self.primaryDPI = primaryDPI
         self.trackpadGestureEnabled = trackpadGestureEnabled
         self.trackpadFingerCount = trackpadFingerCount
@@ -65,6 +68,7 @@ struct AppConfig: Codable, Equatable, Sendable {
         schemaVersion = Self.currentSchemaVersion
         primaryDPI = Self.clampDPI(primaryDPI)
         scrollLines = min(20, max(0, scrollLines))
+        horizontalScrollLines = min(20, max(0, horizontalScrollLines))
         trackpadFingerCount = min(5, max(2, trackpadFingerCount))
         trackpadTapMaxMilliseconds = min(1_000, max(50, trackpadTapMaxMilliseconds))
         trackpadTapMaxMovement = min(0.5, max(0.001, trackpadTapMaxMovement))
@@ -88,7 +92,7 @@ struct AppConfig: Codable, Equatable, Sendable {
         case schemaVersion
         case middleAction, backAction, forwardAction
         case horizontalLeftAction, horizontalRightAction
-        case reverseVerticalScroll, reverseHorizontalScroll, scrollLines
+        case reverseVerticalScroll, reverseHorizontalScroll, scrollLines, horizontalScrollLines
         case primaryDPI
         case trackpadGestureEnabled, trackpadFingerCount, trackpadAction
         case trackpadTapEnabled, trackpadAllowMoreFingers
@@ -106,6 +110,7 @@ struct AppConfig: Codable, Equatable, Sendable {
         reverseVerticalScroll = try values.decodeIfPresent(Bool.self, forKey: .reverseVerticalScroll) ?? false
         reverseHorizontalScroll = try values.decodeIfPresent(Bool.self, forKey: .reverseHorizontalScroll) ?? false
         scrollLines = try values.decodeIfPresent(Int.self, forKey: .scrollLines) ?? 0
+        horizontalScrollLines = try values.decodeIfPresent(Int.self, forKey: .horizontalScrollLines) ?? 0
         primaryDPI = try values.decodeIfPresent(Int.self, forKey: .primaryDPI) ?? 1000
         trackpadGestureEnabled = try values.decodeIfPresent(Bool.self, forKey: .trackpadGestureEnabled) ?? false
         trackpadFingerCount = try values.decodeIfPresent(Int.self, forKey: .trackpadFingerCount) ?? 3

@@ -48,6 +48,23 @@ final class SettingsUITests: XCTestCase {
         }
     }
 
+    func testThumbWheelLinesSliderFollowsScrollBindings() async throws {
+        try await MainActor.run {
+            _ = NSApplication.shared
+            let mapping = MouseMappingView()
+            mapping.select(.horizontal)
+            XCTAssertFalse(mapping.thumbWheelLinesSlider.isEnabled)
+            mapping.wheelPresetPicker.selectItem(withTitle: "上下滚动（像主滚轮）")
+            NSApp.sendAction(mapping.wheelPresetPicker.action!, to: mapping.wheelPresetPicker.target, from: mapping.wheelPresetPicker)
+            XCTAssertTrue(mapping.thumbWheelLinesSlider.isEnabled)
+            mapping.setThumbWheelLines(6)
+            XCTAssertEqual(mapping.thumbWheelLinesSlider.integerValue, 6)
+            mapping.wheelPresetPicker.selectItem(withTitle: "默认横向滚动")
+            NSApp.sendAction(mapping.wheelPresetPicker.action!, to: mapping.wheelPresetPicker.target, from: mapping.wheelPresetPicker)
+            XCTAssertFalse(mapping.thumbWheelLinesSlider.isEnabled)
+        }
+    }
+
     func testPagesPreserveEditsAndFitResizableWindow() async throws {
         try await MainActor.run {
             _ = NSApplication.shared

@@ -444,6 +444,7 @@ final class SettingsWindowController: NSWindowController {
         reverseVertical.state = config.reverseVerticalScroll ? .on : .off
         reverseHorizontal.state = config.reverseHorizontalScroll ? .on : .off
         scrollLinesSlider.integerValue = config.scrollLines
+        mouseMapping.setThumbWheelLines(config.horizontalScrollLines)
         dpiSlider.doubleValue = percent(forDPI: config.primaryDPI)
         updateScrollLinesValue()
         updateDPIValue()
@@ -515,6 +516,7 @@ final class SettingsWindowController: NSWindowController {
         config.reverseVerticalScroll = reverseVertical.state == .on
         config.reverseHorizontalScroll = reverseHorizontal.state == .on
         config.scrollLines = scrollLinesSlider.integerValue
+        config.horizontalScrollLines = mouseMapping.thumbWheelLinesSlider.integerValue
         if dpiSlider.isEnabled && dpiEdited { config.primaryDPI = dpiForCurrentPercent() }
         config.normalize()
         do {

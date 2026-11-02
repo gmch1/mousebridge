@@ -149,6 +149,9 @@ enum CommandLineInterface {
             case "scroll-lines":
                 guard let parsed = Int(value), (0...20).contains(parsed) else { return fail("scroll-lines 应为 0–20", code: 2) }
                 config.scrollLines = parsed
+            case "horizontal-scroll-lines":
+                guard let parsed = Int(value), (0...20).contains(parsed) else { return fail("horizontal-scroll-lines 应为 0–20", code: 2) }
+                config.horizontalScrollLines = parsed
             case "dpi":
                 guard let parsed = Int(value), (100...8000).contains(parsed) else { return fail("dpi 应为 100–8000", code: 2) }
                 config.primaryDPI = parsed
@@ -198,6 +201,7 @@ enum CommandLineInterface {
           MouseBridge config set trackpad-tap-movement <0.001-0.5>
           MouseBridge config set reverse-vertical|reverse-horizontal <true|false>
           MouseBridge config set scroll-lines <0-20>
+          MouseBridge config set horizontal-scroll-lines <0-20>
           MouseBridge config set dpi <100-8000>
           MouseBridge device status
           MouseBridge launch-at-login status|enable|disable
