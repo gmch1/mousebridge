@@ -109,8 +109,8 @@ final class ConfigTests: XCTestCase {
     func testMXDPIAndTrackpadConfigRoundTrip() throws {
         for dpi in [100, 8000] {
             let original = AppConfig(
-                primaryDPI: dpi,
                 horizontalScrollLines: 6,
+                primaryDPI: dpi,
                 trackpadGestureEnabled: true,
                 trackpadFingerCount: 4,
                 trackpadAction: "cmd+w",
