@@ -14,7 +14,7 @@ struct HorizontalScrollMapper {
         verticalDirection(for: action) != nil || ShortcutExecutor.isValid(action)
     }
 
-    private static func verticalDirection(for action: String) -> Int? {
+    static func verticalDirection(for action: String) -> Int? {
         switch action.trimmingCharacters(in: .whitespacesAndNewlines).lowercased() {
         case "scroll up": return 1
         case "scroll down": return -1
