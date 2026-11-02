@@ -1,5 +1,15 @@
 # Changelog
 
+## 0.2.10 — 2026-11-02
+
+- Add an independent lines-per-detent setting for the horizontal thumb wheel
+  while it is bound to vertical scrolling (config schema 5). Zero keeps
+  following the main-wheel setting; adjust it with the gated slider in the
+  thumb-wheel editor or `config set horizontal-scroll-lines`.
+
+- Validation: 50 macOS XCTest cases and 13 publication tests pass. Physical
+  MX Master wheel behavior still needs validation on real hardware.
+
 ## 0.2.9 — 2026-11-01
 
 - Label the native mouse button action as “默认行为（不设置）” to make
