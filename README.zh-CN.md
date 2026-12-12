@@ -10,7 +10,7 @@ MouseBridge 是一个采用 GPL-3.0-or-later 的轻量原生 macOS 鼠标工具�
 用户、脚本以及 Codex 等编码代理继续开发，而不必先理解或替换一个庞大的框架。
 
 早期 Windows 实现位于 [`platforms/windows`](platforms/windows/README.md)，版本为
-`0.1.0-preview`。工程和自测已可构建，但尚未在 Windows 上对 Logitech M750 L 进行
+`0.1.1-preview`。工程和自测已可构建，但尚未在 Windows 上对 Logitech M750 L 进行
 实机验证；下文 macOS 的实测结论不适用于该预览版。
 
 [下载最新版本](https://github.com/gmch1/mousebridge-macos/releases)

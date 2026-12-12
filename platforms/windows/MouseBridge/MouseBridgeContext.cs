@@ -14,7 +14,7 @@ internal sealed class MouseBridgeContext : ApplicationContext
     private readonly MouseHook _hook;
     private readonly HidppController _hidpp;
     private readonly EventWaitHandle _showSettingsEvent;
-    private readonly CancellationTokenSource _showWaitStop = new();
+    private readonly RegisteredWaitHandle _showRequest;
     private readonly System.Windows.Forms.Timer _runtimeStatusTimer = new() { Interval = 2000 };
     private bool _mappingsEnabled = true;
     private bool _exiting;
@@ -50,8 +50,8 @@ internal sealed class MouseBridgeContext : ApplicationContext
         _runtimeStatusTimer.Tick += (_, _) => WriteRuntimeStatus();
         _runtimeStatusTimer.Start();
         WriteRuntimeStatus();
-        CancellationToken token = _showWaitStop.Token;
-        _ = Task.Run(() => WaitForShowRequest(token));
+        _showRequest = ThreadPool.RegisterWaitForSingleObject(_showSettingsEvent,
+            (_, _) => SafeBeginInvoke(ShowSettings), null, Timeout.Infinite, executeOnlyOnce: false);
         ShowSettings();
     }
 
@@ -131,7 +131,7 @@ internal sealed class MouseBridgeContext : ApplicationContext
     private static void ShowAbout()
     {
         MessageBox.Show(
-             $"MouseBridge {WindowsUpdate.DisplayVersion}\n\n" +
+            $"MouseBridge {WindowsUpdate.DisplayVersion}\n\n" +
             "Copyright © 2026 guomingchao and MouseBridge contributors.\n\n" +
             "Free software under GPL-3.0-or-later, without warranty. You may copy, modify, and redistribute it under the license. " +
             "The complete license, third-party notices, and corresponding-source information are included in the distribution.\n\n" +
@@ -149,17 +149,6 @@ internal sealed class MouseBridgeContext : ApplicationContext
         _hidpp.Status,
         DateTimeOffset.UtcNow));
 
-    private void WaitForShowRequest(CancellationToken cancellationToken)
-    {
-        if (cancellationToken.IsCancellationRequested) return;
-        WaitHandle[] handles = [_showSettingsEvent, cancellationToken.WaitHandle];
-        while (!cancellationToken.IsCancellationRequested)
-        {
-            if (WaitHandle.WaitAny(handles) != 0) return;
-            SafeBeginInvoke(ShowSettings);
-        }
-    }
-
     private void SafeBeginInvoke(Action action)
     {
         if (_exiting || _settings.IsDisposed) return;
@@ -172,7 +161,7 @@ internal sealed class MouseBridgeContext : ApplicationContext
         _exiting = true;
         _runtimeStatusTimer.Dispose();
         _updates.Dispose();
-        _showWaitStop.Cancel();
+        _showRequest.Unregister(null);
         _config.Changed -= ConfigChanged;
         _config.Dispose();
         _hook.Dispose();
@@ -181,7 +170,6 @@ internal sealed class MouseBridgeContext : ApplicationContext
         _tray.Dispose();
         RuntimeStatusStore.Delete();
         _settings.CloseForExit();
-        _showWaitStop.Dispose();
         ExitThread();
     }
 

@@ -69,17 +69,17 @@ internal static class UpdateInstaller
                 }
                 if (check.ExitCode != 0) throw new InvalidDataException("Updated application failed its self-test.");
             }
-            Replace(Installed, candidate, helper + ".bak", () => Restart(id));
+            Replace(Installed, candidate, helper + ".bak", () => Restart(id, verifyStartup: true));
             return 0;
         }
         catch (Exception e)
         {
             DiagnosticLog.Shared.Write($"Windows installation failed: {e.Message}");
+            MessageBox.Show(e.Message, Strings.UpdateFailed, MessageBoxButtons.OK, MessageBoxIcon.Error);
             if (exited)
             {
                 try { Restart(id); } catch (Exception restart) { DiagnosticLog.Shared.Write(restart.Message); }
             }
-            MessageBox.Show(e.Message, Strings.UpdateFailed, MessageBoxButtons.OK, MessageBoxIcon.Error);
             return 1;
         }
     }
@@ -93,12 +93,45 @@ internal static class UpdateInstaller
             File.Replace(backup, target, null);
             throw;
         }
-        try { File.Delete(backup); } catch (IOException) { }
+        try { File.Delete(backup); } catch (Exception e) when (e is IOException or UnauthorizedAccessException) { }
     }
 
-    private static void Restart(Guid id)
+    private static string ReadyEvent(Guid id) => $@"Local\MouseBridge.Ready.{id:N}";
+
+    private static void Restart(Guid id, bool verifyStartup = false)
     {
+        using EventWaitHandle ready = new(false, EventResetMode.ManualReset, ReadyEvent(id));
         using var process = Start(Installed, "--updated", id.ToString("N"));
+        if (!verifyStartup) return;
+        // Keep the backup until WinForms has constructed the new tray context.
+        for (int i = 0; i < 150; i++)
+        {
+            if (ready.WaitOne(100)) return;
+            if (process.HasExited) throw new IOException("The updated application exited during startup.");
+        }
+        if (!process.HasExited)
+        {
+            process.Kill();
+            process.WaitForExit(5000);
+        }
+        throw new TimeoutException("The updated application did not start in time.");
+    }
+
+    internal static void NotifyReady(Guid id)
+    {
+        if (EventWaitHandle.TryOpenExisting(ReadyEvent(id), out var ready))
+        {
+            using (ready) ready.Set();
+        }
+        _ = Task.Run(async () =>
+        {
+            for (int attempt = 0; attempt < 20; attempt++)
+            {
+                await Task.Delay(500);
+                Clean(id);
+                if (!File.Exists(Helper(id))) return;
+            }
+        });
     }
 
     internal static void Clean(Guid id)

@@ -14,9 +14,10 @@ internal static class Program
         if (arguments is ["--apply-update", var helper, var parent] &&
             Guid.TryParseExact(helper, "N", out var id) && int.TryParse(parent, out int pid) && pid > 0)
             return UpdateInstaller.Apply(id, pid);
+        Guid? completedUpdate = null;
         if (arguments is ["--updated", var finished] && Guid.TryParseExact(finished, "N", out var updateId))
         {
-            _ = Task.Run(async () => { await Task.Delay(3000); UpdateInstaller.Clean(updateId); });
+            completedUpdate = updateId;
             arguments = [];
         }
         if (arguments.Length > 0) return CommandLineInterface.Run(arguments);
@@ -49,6 +50,7 @@ internal static class Program
         try
         {
             using MouseBridgeContext context = new(showEvent);
+            if (completedUpdate.HasValue) UpdateInstaller.NotifyReady(completedUpdate.Value);
             Application.Run(context);
             return 0;
         }
