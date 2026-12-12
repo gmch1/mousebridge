@@ -47,6 +47,9 @@ internal static partial class NativeMethods
     [LibraryImport("user32.dll")]
     internal static partial nint CallNextHookEx(nint hook, int code, nuint message, nint data);
 
+    [LibraryImport("user32.dll")]
+    internal static partial short GetAsyncKeyState(int key);
+
     [LibraryImport("user32.dll", SetLastError = true)]
     internal static partial uint SendInput(uint count, [In] Input[] inputs, int size);
 

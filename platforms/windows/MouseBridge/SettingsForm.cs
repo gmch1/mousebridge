@@ -8,6 +8,7 @@ internal sealed class SettingsForm : Form
     private readonly TextBox _middle = new();
     private readonly TextBox _back = new();
     private readonly TextBox _forward = new();
+    private readonly CheckBox _updates = new() { Text = Strings.AutomaticUpdates, AutoSize = true };
     private readonly CheckBox _reverseVertical = new() { Text = Strings.ReverseVertical, AutoSize = true };
     private readonly CheckBox _reverseHorizontal = new() { Text = Strings.ReverseHorizontal, AutoSize = true };
     private readonly TrackBar _scrollLines = new() { Minimum = 0, Maximum = 20, TickFrequency = 1, AutoSize = false, Height = 34 };
@@ -40,6 +41,7 @@ internal sealed class SettingsForm : Form
 
     public void LoadConfig(AppConfig config)
     {
+        _updates.Checked = config.AutomaticUpdates;
         _middle.Text = config.MiddleAction;
         _back.Text = config.BackAction;
         _forward.Text = config.ForwardAction;
@@ -58,14 +60,17 @@ internal sealed class SettingsForm : Form
 
     public void SetHidppStatus(HidppStatus status)
     {
-        if (status.SupportedDpis.Count > 0) _supportedDpis = status.SupportedDpis;
+        bool rangeChanged = status.SupportedDpis.Count > 0 && !_supportedDpis.SequenceEqual(status.SupportedDpis);
+        int selectedDpi = DpiForPercent(_dpi.Value);
+        if (rangeChanged) _supportedDpis = status.SupportedDpis;
         _deviceStatus.Text = status.Connected ? Strings.DeviceConnected : Strings.DeviceDisconnected;
         _deviceStatus.ForeColor = status.Connected ? Color.DarkGreen : Color.DarkOrange;
         string source = status.DpisFromDevice ? "device report" : "compatibility fallback";
         _dpiRange.Text = status.SupportedDpis.Count > 0
             ? $"{source}: {status.SupportedDpis[0]}–{status.SupportedDpis[^1]} DPI · {status.SupportedDpis.Count} values"
             : "DPI capabilities unavailable";
-        _dpi.Value = PercentForDpi(_store.Current.Dpi);
+        if (rangeChanged) _dpi.Value = PercentForDpi(selectedDpi);
+        if (status.Connected && status.LastError is not null) _dpiRange.Text = status.LastError;
         UpdateValues();
     }
 
@@ -109,6 +114,7 @@ internal sealed class SettingsForm : Form
             MaximumSize = new Size(620, 0),
             ForeColor = SystemColors.GrayText,
         });
+        root.Controls.Add(_updates);
         root.Controls.Add(_message);
         Button save = new() { Text = Strings.SaveApply, AutoSize = true };
         save.Click += (_, _) => Save();
@@ -170,6 +176,7 @@ internal sealed class SettingsForm : Form
         {
             AppConfig saved = _store.Save(_store.Current with
             {
+                AutomaticUpdates = _updates.Checked,
                 MiddleAction = middle!.Canonical,
                 BackAction = back!.Canonical,
                 ForwardAction = forward!.Canonical,

@@ -10,7 +10,15 @@ internal static class Program
     [STAThread]
     private static int Main(string[] arguments)
     {
-        if (arguments.Contains("--self-test", StringComparer.Ordinal)) return SelfTest.Run();
+        if (arguments is ["--self-test"]) return SelfTest.Run();
+        if (arguments is ["--apply-update", var helper, var parent] &&
+            Guid.TryParseExact(helper, "N", out var id) && int.TryParse(parent, out int pid) && pid > 0)
+            return UpdateInstaller.Apply(id, pid);
+        if (arguments is ["--updated", var finished] && Guid.TryParseExact(finished, "N", out var updateId))
+        {
+            _ = Task.Run(async () => { await Task.Delay(3000); UpdateInstaller.Clean(updateId); });
+            arguments = [];
+        }
         if (arguments.Length > 0) return CommandLineInterface.Run(arguments);
         if (!OperatingSystem.IsWindows())
         {
@@ -37,7 +45,7 @@ internal static class Program
             return 0;
         }
 
-        DiagnosticLog.Shared.Write($"launch version=0.1.0-preview pid={Environment.ProcessId}");
+        DiagnosticLog.Shared.Write($"launch version={WindowsUpdate.DisplayVersion} pid={Environment.ProcessId}");
         try
         {
             using MouseBridgeContext context = new(showEvent);

@@ -52,6 +52,7 @@ internal static class CommandLineInterface
             case "middle": config = config with { MiddleAction = ParseAction(value) }; break;
             case "back": config = config with { BackAction = ParseAction(value) }; break;
             case "forward": config = config with { ForwardAction = ParseAction(value) }; break;
+            case "automatic-updates": config = config with { AutomaticUpdates = ParseBool(value) }; break;
             case "reverse-vertical": config = config with { ReverseVerticalScroll = ParseBool(value) }; break;
             case "reverse-horizontal": config = config with { ReverseHorizontalScroll = ParseBool(value) }; break;
             case "scroll-lines":
@@ -112,7 +113,7 @@ internal static class CommandLineInterface
               MouseBridge config path
               MouseBridge config get
               MouseBridge config set middle|back|forward <shortcut|none>
-              MouseBridge config set reverse-vertical|reverse-horizontal <true|false>
+              MouseBridge config set reverse-vertical|reverse-horizontal|automatic-updates <true|false>
               MouseBridge config set scroll-lines <0-20>
               MouseBridge config set dpi <400-4000>
               MouseBridge diagnose

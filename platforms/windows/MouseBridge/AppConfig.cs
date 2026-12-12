@@ -29,6 +29,9 @@ internal sealed record AppConfig
     [JsonPropertyName("scrollLines")]
     public int ScrollLines { get; init; }
 
+    [JsonPropertyName("automaticUpdates")]
+    public bool AutomaticUpdates { get; init; } = true;
+
     [JsonPropertyName("dpi")]
     public int Dpi { get; init; } = 1000;
 
@@ -69,7 +72,7 @@ internal sealed record AppConfig
                      ("forwardAction", ForwardAction),
                  })
         {
-            if (!Shortcut.TryParse(action, out _))
+            if (action is null || action.Length > 128 || !Shortcut.TryParse(action, out _))
             {
                 error = $"Invalid {name}.";
                 return false;

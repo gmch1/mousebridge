@@ -157,13 +157,20 @@ internal sealed class MouseHook : IDisposable
         _ => MouseButton.Unknown,
     };
 
-    private bool SendShortcut(Shortcut shortcut)
+    internal static List<ushort> RequiredModifiers(Shortcut shortcut, Func<int, bool> held)
     {
         List<ushort> modifierKeys = [];
         if (shortcut.Modifiers.HasFlag(ShortcutModifiers.Control)) modifierKeys.Add(0x11);
         if (shortcut.Modifiers.HasFlag(ShortcutModifiers.Shift)) modifierKeys.Add(0x10);
         if (shortcut.Modifiers.HasFlag(ShortcutModifiers.Alt)) modifierKeys.Add(0x12);
         if (shortcut.Modifiers.HasFlag(ShortcutModifiers.Meta)) modifierKeys.Add(0x5B);
+        modifierKeys.RemoveAll(key => held(key) || (key == 0x5B && held(0x5C)));
+        return modifierKeys;
+    }
+
+    private static bool SendShortcut(Shortcut shortcut)
+    {
+        List<ushort> modifierKeys = RequiredModifiers(shortcut, key => NativeMethods.GetAsyncKeyState(key) < 0);
         List<NativeMethods.Input> events = [];
         events.AddRange(modifierKeys.Select(key => KeyInput(key, keyUp: false)));
         events.Add(KeyInput(shortcut.VirtualKey, keyUp: false));
@@ -172,9 +179,11 @@ internal sealed class MouseHook : IDisposable
         uint sent = NativeMethods.SendInput((uint)events.Count, events.ToArray(), Marshal.SizeOf<NativeMethods.Input>());
         if (sent == events.Count) return true;
 
-        // Best effort: a partially accepted SendInput sequence must not leave modifiers held.
+        if (sent == 0) return false;
+        // Release only the keys pressed by this partial sequence.
         NativeMethods.Input[] releases = modifierKeys
             .Append(shortcut.VirtualKey)
+            .Take(Math.Min((int)sent, events.Count - (int)sent))
             .Reverse()
             .Select(key => KeyInput(key, keyUp: true))
             .ToArray();

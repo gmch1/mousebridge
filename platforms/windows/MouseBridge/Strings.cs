@@ -4,6 +4,14 @@ namespace MouseBridge.Windows;
 
 internal static class Strings
 {
+    public const string AutomaticUpdates = "Check GitHub for Windows updates daily";
+    public const string CheckUpdates = "Check for updates…";
+    public const string Checking = "Checking for updates…";
+    public const string Downloading = "Downloading update…";
+    public const string UpToDate = "MouseBridge for Windows is up to date.";
+    public const string NoFeed = "No Windows update feed is published yet.";
+    public const string UpdateFailed = "MouseBridge update failed";
+    public const string InstallUpdate = "MouseBridge {0} is available for Windows. You have {1}.\n\nDownload, install and restart now? Save settings first. Unsaved edits will be lost.";
     public const string ProductName = "MouseBridge";
     public const string OpenSettings = "Open settings";
     public const string PauseMappings = "Pause mappings";

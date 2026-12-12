@@ -54,6 +54,24 @@ internal static class HidppProtocol
         return true;
     }
 
+    internal static bool AppendPage(List<byte> bytes, ReadOnlySpan<byte> parameters, out bool complete)
+    {
+        complete = false;
+        if (parameters.Length < 3 || parameters[0] != 0) return false;
+        // Sensor byte, complete big-endian pairs, optional trailing padding.
+        for (int i = 1; i + 1 < parameters.Length; i += 2)
+        {
+            if (parameters[i] == 0 && parameters[i + 1] == 0)
+            {
+                complete = true;
+                break;
+            }
+            bytes.Add(parameters[i]);
+            bytes.Add(parameters[i + 1]);
+        }
+        return true;
+    }
+
     public static IReadOnlyList<int> DecodeDpiList(ReadOnlySpan<byte> bytes)
     {
         List<int> values = [];

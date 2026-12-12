@@ -26,9 +26,7 @@ internal sealed class HidppController : IAsyncDisposable
     private readonly DiagnosticLog _log;
     private readonly CancellationTokenSource _stop = new();
     private Task? _worker;
-    private HidppSession? _session;
-    private byte _dpiFeature;
-    private int? _originalDpi;
+    private readonly SemaphoreSlim _dpiChanged = new(0, 1);
     private HidppStatus _status = HidppStatus.Stopped;
 
     public HidppController(Func<int> desiredDpi, DiagnosticLog? log = null)
@@ -55,30 +53,19 @@ internal sealed class HidppController : IAsyncDisposable
         PublishStatus();
     }
 
-    public async Task<bool> SetDpiAsync(int requested, CancellationToken cancellationToken = default)
+    // Only the device worker writes DPI. Coalesce slider/config changes and always
+    // read the latest request, so no queued write can follow the exit restore.
+    public void RequestDpiChange()
     {
-        HidppSession? session;
-        byte feature;
-        IReadOnlyList<int> supported;
-        lock (_stateGate)
-        {
-            session = _session;
-            feature = _dpiFeature;
-            supported = _status.SupportedDpis;
-        }
-        if (session is null || feature == 0) return false;
-        int bounded = Math.Clamp(requested, 400, 4000);
-        int dpi = supported.Count > 0
-            ? supported.OrderBy(value => Math.Abs((long)value - bounded)).ThenBy(value => value).First()
-            : bounded;
+        if (_dpiChanged.CurrentCount == 0) _dpiChanged.Release();
+    }
+
+    internal static async Task<int?> ApplyDpiAsync(HidppSession session, byte feature, int dpi, CancellationToken token)
+    {
         HidppMessage? response = await session.RequestAsync(
-            feature,
-            3,
-            [0, (byte)(dpi >> 8), (byte)dpi],
-            cancellationToken).ConfigureAwait(false);
-        if (response is null) return false;
-        UpdateStatus(status => status with { CurrentDpi = dpi, LastError = null });
-        return true;
+            feature, 3, [0, (byte)(dpi >> 8), (byte)dpi], token).ConfigureAwait(false);
+        if (response is null) return null;
+        return await ReadDpiAsync(session, feature, token).ConfigureAwait(false);
     }
 
     private async Task WorkerAsync(CancellationToken cancellationToken)
@@ -169,45 +156,52 @@ internal sealed class HidppController : IAsyncDisposable
         }
         int? current = await ReadDpiAsync(session, feature, cancellationToken).ConfigureAwait(false);
 
-        lock (_stateGate)
-        {
-            _session = session;
-            _dpiFeature = feature;
-            _originalDpi = current;
-            _status = new HidppStatus(
-                true,
-                true,
-                candidate.UsagePage,
-                candidate.Usage,
-                candidate.InputReportLength,
-                candidate.OutputReportLength,
-                dpis,
-                fromDevice,
-                current,
-                null);
-        }
-        _log.Write($"HID++ connected feature={feature:X2} dpiCount={dpis.Count} fromDevice={fromDevice} current={current?.ToString() ?? "unknown"}");
-        PublishStatus();
-        _ = await SetDpiAsync(_desiredDpi(), cancellationToken).ConfigureAwait(false);
-
+        cancellationToken.ThrowIfCancellationRequested();
+        UpdateStatus(_ => new HidppStatus(true, true, candidate.UsagePage, candidate.Usage,
+            candidate.InputReportLength, candidate.OutputReportLength, dpis, fromDevice, current, null));
+        _log.Write($"HID++ connected feature={feature:X2} dpiCount={dpis.Count} fromDevice={fromDevice} current={current}");
+        using CancellationTokenSource wait = CancellationTokenSource.CreateLinkedTokenSource(cancellationToken);
+        bool wrote = false;
         try
         {
-            await session.Disconnected.WaitAsync(cancellationToken).ConfigureAwait(false);
+            while (!session.Disconnected.IsCompleted)
+            {
+                cancellationToken.ThrowIfCancellationRequested();
+                int requested = _desiredDpi();
+                int dpi = dpis.OrderBy(value => Math.Abs(value - requested)).ThenBy(value => value).First();
+                if (current is null)
+                {
+                    UpdateStatus(status => status with { LastError = "Cannot read original DPI. Reconnecting." });
+                    return false;
+                }
+                if (Status.CurrentDpi != dpi)
+                {
+                    wrote = true;
+                    int? actual = await ApplyDpiAsync(session, feature, dpi, cancellationToken).ConfigureAwait(false);
+                    string? error = actual == dpi ? null : $"DPI verification failed: requested {dpi}, read {actual?.ToString() ?? "unknown"}.";
+                    if (error is not null) _log.Write(error);
+                    UpdateStatus(status => status with { CurrentDpi = actual, LastError = error });
+                }
+                Task change = _dpiChanged.WaitAsync(wait.Token);
+                if (await Task.WhenAny(change, session.Disconnected).ConfigureAwait(false) != change) break;
+                await change.ConfigureAwait(false);
+            }
         }
-        catch (OperationCanceledException) when (cancellationToken.IsCancellationRequested) { }
         finally
         {
-            lock (_stateGate)
+            wait.Cancel();
+            if (wrote && current.HasValue && !session.Disconnected.IsCompleted)
             {
-                if (ReferenceEquals(_session, session))
+                using CancellationTokenSource restore = new(TimeSpan.FromMilliseconds(1800));
+                try
                 {
-                    _session = null;
-                    _dpiFeature = 0;
-                    _originalDpi = null;
-                    _status = _status with { Connected = false, CurrentDpi = null, LastError = cancellationToken.IsCancellationRequested ? null : "Device disconnected." };
+                    int? actual = await ApplyDpiAsync(session, feature, current.Value, restore.Token).ConfigureAwait(false);
+                    _log.Write($"DPI restore value={current} verified={actual == current}");
                 }
+                catch (OperationCanceledException) { _log.Write("DPI restore timed out"); }
             }
-            PublishStatus();
+            UpdateStatus(status => status with { Connected = false, CurrentDpi = null, SupportedDpis = [],
+                LastError = status.LastError ?? "Device disconnected." });
         }
         return true;
     }
@@ -218,27 +212,21 @@ internal sealed class HidppController : IAsyncDisposable
         for (byte page = 0; page < 16; page++)
         {
             HidppMessage? response = await session.RequestAsync(feature, 1, [0, 0, page], cancellationToken).ConfigureAwait(false);
-            if (response is null || response.Value.Parameters.Length <= 1) break;
-            byte[] payload = response.Value.Parameters[1..];
-            bytes.AddRange(payload);
-            bool terminated = false;
-            for (int index = 0; index + 1 < payload.Length; index += 2)
-            {
-                if (payload[index] == 0 && payload[index + 1] == 0) { terminated = true; break; }
-            }
-            if (terminated) break;
+            if (response is null || !HidppProtocol.AppendPage(bytes, response.Value.Parameters, out bool complete))
+                return [];
+            if (complete) return HidppProtocol.DecodeDpiList(bytes.ToArray()).Where(dpi => dpi is >= 400 and <= 4000).ToArray();
         }
-        return HidppProtocol.DecodeDpiList(bytes.ToArray());
+        return []; // Never use a truncated or unterminated list.
     }
 
     private static async Task<int?> ReadDpiAsync(HidppSession session, byte feature, CancellationToken cancellationToken)
     {
         HidppMessage? response = await session.RequestAsync(feature, 2, [0], cancellationToken).ConfigureAwait(false);
-        if (response is null || response.Value.Parameters.Length < 3) return null;
+        if (response is null || response.Value.Parameters is not [0, _, _, ..]) return null;
         byte[] parameters = response.Value.Parameters;
         int current = (parameters[1] << 8) | parameters[2];
-        if (current != 0) return current;
-        return parameters.Length >= 5 ? (parameters[3] << 8) | parameters[4] : null;
+        if (current == 0 && parameters.Length >= 5) current = (parameters[3] << 8) | parameters[4];
+        return current is >= 400 and <= 4000 ? current : null;
     }
 
     private void UpdateStatus(Func<HidppStatus, HidppStatus> update)
@@ -251,42 +239,18 @@ internal sealed class HidppController : IAsyncDisposable
 
     public async ValueTask DisposeAsync()
     {
-        HidppSession? session;
-        byte feature;
-        int? original;
-        lock (_stateGate)
-        {
-            session = _session;
-            feature = _dpiFeature;
-            original = _originalDpi;
-        }
-        if (session is not null && feature != 0 && original is not null)
-        {
-            try
-            {
-                using CancellationTokenSource restoreTimeout = new(TimeSpan.FromMilliseconds(1800));
-                HidppMessage? response = await session.RequestAsync(
-                    feature,
-                    3,
-                    [0, (byte)(original.Value >> 8), (byte)original.Value],
-                    restoreTimeout.Token).ConfigureAwait(false);
-                _log.Write($"DPI restore value={original} success={response is not null}");
-            }
-            catch (Exception exception)
-            {
-                _log.Write($"DPI restore failed: {exception.GetType().Name}");
-            }
-        }
-
         _stop.Cancel();
-        session?.Abort();
         Task? worker;
         lock (_stateGate) worker = _worker;
         if (worker is not null)
         {
             try { await worker.WaitAsync(TimeSpan.FromSeconds(3)).ConfigureAwait(false); } catch { }
         }
-        _stop.Dispose();
+        if (worker is null || worker.IsCompleted)
+        {
+            _dpiChanged.Dispose();
+            _stop.Dispose();
+        }
         UpdateStatus(status => status with { Connected = false, BackendRunning = false });
     }
 }
@@ -295,7 +259,7 @@ internal sealed class HidppSession : IAsyncDisposable
 {
     private sealed record Pending(byte Feature, byte Function, TaskCompletionSource<HidppMessage?> Completion);
 
-    private readonly FileStream _stream;
+    private readonly Stream _stream;
     private readonly int _inputReportLength;
     private readonly int _outputReportLength;
     private readonly DiagnosticLog _log;
@@ -307,8 +271,12 @@ internal sealed class HidppSession : IAsyncDisposable
     private Task? _reader;
 
     public HidppSession(Microsoft.Win32.SafeHandles.SafeFileHandle handle, int inputReportLength, int outputReportLength, DiagnosticLog log)
+        // HID reports must reach the device immediately while a read is pending.
+        : this(new FileStream(handle, FileAccess.ReadWrite, bufferSize: 1, isAsync: true), inputReportLength, outputReportLength, log) { }
+
+    internal HidppSession(Stream stream, int inputReportLength, int outputReportLength, DiagnosticLog log)
     {
-        _stream = new FileStream(handle, FileAccess.ReadWrite, Math.Max(inputReportLength, 64), isAsync: true);
+        _stream = stream;
         _inputReportLength = inputReportLength;
         _outputReportLength = outputReportLength;
         _log = log;
@@ -326,7 +294,11 @@ internal sealed class HidppSession : IAsyncDisposable
             cancellationToken.ThrowIfCancellationRequested();
             TaskCompletionSource<HidppMessage?> completion = new(TaskCreationOptions.RunContinuationsAsynchronously);
             Pending pending = new(feature, function, completion);
-            lock (_pendingGate) _pending = pending;
+            lock (_pendingGate)
+            {
+                if (_disconnected.Task.IsCompleted) return null;
+                _pending = pending;
+            }
             try
             {
                 byte[] frame = HidppProtocol.BuildRequest(feature, function, parameters, _outputReportLength);
@@ -376,7 +348,7 @@ internal sealed class HidppSession : IAsyncDisposable
                 Pending? pending;
                 lock (_pendingGate) pending = _pending;
                 if (pending is not null &&
-                    message.FeatureIndex == pending.Feature &&
+                    message.DeviceIndex == 0xFF && message.FeatureIndex == pending.Feature &&
                     message.Function == pending.Function &&
                     message.SoftwareId == HidppProtocol.SoftwareId)
                 {
@@ -391,9 +363,8 @@ internal sealed class HidppSession : IAsyncDisposable
         finally
         {
             Pending? pending;
-            lock (_pendingGate) { pending = _pending; _pending = null; }
+            lock (_pendingGate) { pending = _pending; _pending = null; _disconnected.TrySetResult(); }
             pending?.Completion.TrySetResult(null);
-            _disconnected.TrySetResult();
         }
     }
 

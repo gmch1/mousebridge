@@ -15,5 +15,5 @@ internal sealed class PreviewAutoStartController : IAutoStartController
 {
     public bool IsAvailable => false;
     public bool IsEnabled => false;
-    public void SetEnabled(bool enabled) => throw new NotSupportedException("Auto-start is not available in 0.1.0-preview.");
+    public void SetEnabled(bool enabled) => throw new NotSupportedException("Auto-start is not available in the Windows preview.");
 }

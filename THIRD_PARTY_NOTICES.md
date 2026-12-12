@@ -34,3 +34,9 @@ work under GPL-3.0-or-later. Apache-2.0 notices remain included as required.
 
 Solaar 允许相关工作使用 GPL 第 2 版或任意更高版本。MouseBridge 选择更高版本条款，将
 组合项目按 GPL-3.0-or-later 分发，并按要求继续保留 Apache-2.0 声明。
+
+## Bouncy Castle for .NET (Windows only)
+
+The Windows application uses BouncyCastle.Cryptography 2.7.0 for Ed25519
+signature verification. [Source](https://github.com/bcgit/bc-csharp/tree/release/v2.7)
+and [MIT license](LICENSES/BouncyCastle.md).

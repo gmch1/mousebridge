@@ -22,6 +22,13 @@ internal static class SelfTest
             ("logical lines respect Windows setting", () => ScrollTransform.Transform(120, false, 4, 3) == 160),
             ("scroll lines upper bound", () => ScrollTransform.Transform(120, false, 99) == 2400),
             ("continuous input not quantized", () => ScrollTransform.Transform(30, false, 20) is null),
+            ("multiple wheel detents", () => ScrollTransform.Transform(240, true, 4, 3) == -320),
+            ("held modifier preserved", () => MouseHook.RequiredModifiers(Parse("ctrl+shift+r"), k => k == 0x11).SequenceEqual(new ushort[] { 0x10 })),
+            ("null action rejected", () => !(new AppConfig { BackAction = null! }).TryValidate(out _)),
+            ("DPI readback and device matching", () => RegressionTests.DpiReadback().GetAwaiter().GetResult()),
+            ("DPI paged padding", RegressionTests.DpiPages),
+            ("update scheduling", RegressionTests.Schedule),
+            ("update signature, version, ZIP, checksum and rollback", RegressionTests.SignedUpdate),
             ("DPI compressed range", DpiCompressedRange),
             ("DPI explicit terminator", () => HidppProtocol.DecodeDpiList([0x03, 0x20, 0x06, 0x40, 0, 0, 0x0F, 0xA0]).SequenceEqual([800, 1600])),
             ("DPI invalid zero step", () => HidppProtocol.DecodeDpiList([0x01, 0x90, 0xE0, 0x00, 0x0F, 0xA0]).SequenceEqual([400])),
@@ -40,7 +47,7 @@ internal static class SelfTest
         {
             bool result;
             try { result = check(); }
-            catch { result = false; }
+            catch (Exception e) { Console.Error.WriteLine(e); result = false; }
             Console.WriteLine($"{(result ? "PASS" : "FAIL")} {name}");
             passed &= result;
         }
@@ -71,7 +78,7 @@ internal static class SelfTest
         try
         {
             using ConfigStore store = new(configPath: path);
-            AppConfig saved = store.Save(store.Current with { MiddleAction = "none", ScrollLines = 7 });
+            AppConfig saved = store.Save(store.Current with { MiddleAction = "none", ScrollLines = 7, AutomaticUpdates = false });
             using ConfigStore reloaded = new(configPath: path);
             return saved == reloaded.Current && !Directory.EnumerateFiles(directory, "*.tmp").Any();
         }

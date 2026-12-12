@@ -50,7 +50,8 @@ internal sealed class ConfigStore : IDisposable
     }
 
     public string ConfigPath { get; }
-    public AppConfig Current { get; private set; }
+    private volatile AppConfig _current = new();
+    public AppConfig Current { get => _current; private set => _current = value; }
     public string? LastError { get; private set; }
     public event EventHandler<AppConfig>? Changed;
 
@@ -99,13 +100,13 @@ internal sealed class ConfigStore : IDisposable
     {
         int[] normalizedValues = values.Where(value => value is >= 100 and <= 10000).Distinct().Order().ToArray();
         if (normalizedValues.Length == 0) return;
-        AppConfig snapshot;
         lock (_gate)
         {
+            if (_disposed) return;
             _supportedDpis = normalizedValues;
-            snapshot = Current;
+            // Device discovery must never overwrite an external edit or a broken file.
+            Current = Current.Normalize(normalizedValues);
         }
-        if (snapshot.Normalize(normalizedValues) != snapshot) Save(snapshot);
     }
 
     private void ScheduleReload(object? sender, FileSystemEventArgs eventArgs)
@@ -120,41 +121,22 @@ internal sealed class ConfigStore : IDisposable
 
     private void ReloadFromDisk()
     {
-        if (!File.Exists(ConfigPath))
-        {
-            RecordReloadError("configuration file was removed; keeping the last valid configuration");
-            return;
-        }
-
-        if (!TryRead(out AppConfig? loaded, out string error))
-        {
-            RecordReloadError(error);
-            return;
-        }
-
-        bool changed;
+        AppConfig? loaded;
         lock (_gate)
         {
             if (_disposed) return;
+            if (!TryRead(out loaded, out string error))
+            {
+                LastError = error;
+                _log.Write($"configuration reload failed: {error}");
+                return;
+            }
             LastError = null;
-            changed = loaded != Current;
-            if (changed) Current = loaded!;
+            if (loaded == Current) return;
+            Current = loaded!;
         }
-        if (changed)
-        {
-            _log.Write("configuration reloaded from disk");
-            Changed?.Invoke(this, loaded!);
-        }
-    }
-
-    private void RecordReloadError(string error)
-    {
-        lock (_gate)
-        {
-            if (_disposed) return;
-            LastError = error;
-        }
-        _log.Write($"configuration reload failed: {error}");
+        _log.Write("configuration reloaded from disk");
+        Changed?.Invoke(this, loaded!);
     }
 
     private bool TryRead(out AppConfig? config, out string error)

@@ -3,7 +3,7 @@
 param(
     [Parameter(Mandatory = $true)] [string] $PublishDirectory,
     [Parameter(Mandatory = $true)] [string] $OutputDirectory,
-    [string] $Version = "0.1.0-preview",
+    [Parameter(Mandatory = $true)] [string] $Version,
     [string] $Commit = "unknown"
 )
 
@@ -20,7 +20,12 @@ $licenses = Join-Path $legal "LICENSES"
 if (Test-Path $stagingRoot) { Remove-Item $stagingRoot -Recurse -Force }
 New-Item $stage -ItemType Directory -Force | Out-Null
 New-Item $licenses -ItemType Directory -Force | Out-Null
-Copy-Item (Join-Path $publish "*") $stage -Recurse -Force
+$exe = Join-Path $publish "MouseBridge.exe"
+if ((Get-Item $exe).VersionInfo.FileVersion -ne "$Version.0" -or (Test-Path (Join-Path $publish "*.dll"))) {
+    throw "Expected single-file Windows build $Version"
+}
+Copy-Item $exe $stage
+Copy-Item (Join-Path $repo "LICENSES\BouncyCastle.md") $licenses
 Copy-Item (Join-Path $repo "platforms\windows\README.md") (Join-Path $stage "README.md")
 Copy-Item (Join-Path $repo "LICENSE") (Join-Path $legal "GPL-3.0.txt")
 Copy-Item (Join-Path $repo "COPYRIGHT") $legal

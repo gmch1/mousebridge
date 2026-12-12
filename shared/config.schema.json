@@ -22,6 +22,7 @@
     "reverseVerticalScroll": { "type": "boolean" },
     "reverseHorizontalScroll": { "type": "boolean" },
     "scrollLines": { "type": "integer", "minimum": 0, "maximum": 20 },
+    "automaticUpdates": { "type": "boolean", "default": true },
     "dpi": { "type": "integer", "minimum": 400, "maximum": 4000 }
   },
   "$defs": {

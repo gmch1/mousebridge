@@ -5,6 +5,7 @@ namespace MouseBridge.Windows;
 internal sealed class MouseBridgeContext : ApplicationContext
 {
     private readonly ConfigStore _config = new();
+    private readonly UpdateChecker _updates;
     private readonly SettingsForm _settings;
     private readonly NotifyIcon _tray;
     private readonly ToolStripMenuItem _toggle;
@@ -28,6 +29,7 @@ internal sealed class MouseBridgeContext : ApplicationContext
         _deviceStatus = new ToolStripMenuItem(Strings.DeviceConnecting) { Enabled = false };
         _inputStatus = new ToolStripMenuItem(Strings.HookStopped) { Enabled = false };
         _toggle = new ToolStripMenuItem(Strings.PauseMappings, null, (_, _) => ToggleMappings());
+        _updates = new UpdateChecker(() => _config.Current.AutomaticUpdates, Shutdown);
         ContextMenuStrip menu = BuildMenu();
         _tray = new NotifyIcon
         {
@@ -48,7 +50,8 @@ internal sealed class MouseBridgeContext : ApplicationContext
         _runtimeStatusTimer.Tick += (_, _) => WriteRuntimeStatus();
         _runtimeStatusTimer.Start();
         WriteRuntimeStatus();
-        _ = Task.Run(() => WaitForShowRequest(_showWaitStop.Token));
+        CancellationToken token = _showWaitStop.Token;
+        _ = Task.Run(() => WaitForShowRequest(token));
         ShowSettings();
     }
 
@@ -62,6 +65,7 @@ internal sealed class MouseBridgeContext : ApplicationContext
         menu.Items.Add(_toggle);
         menu.Items.Add(Strings.Diagnostics, null, (_, _) => ShowDiagnostics());
         menu.Items.Add(new ToolStripSeparator());
+        menu.Items.Add(_updates.MenuItem);
         menu.Items.Add(Strings.About, null, (_, _) => ShowAbout());
         menu.Items.Add(Strings.Exit, null, (_, _) => Shutdown());
         return menu;
@@ -69,10 +73,11 @@ internal sealed class MouseBridgeContext : ApplicationContext
 
     private void ConfigChanged(object? sender, AppConfig config)
     {
-        SafeBeginInvoke(async () =>
+        SafeBeginInvoke(() =>
         {
+            if (_exiting || config != _config.Current) return;
             _settings.LoadConfig(config);
-            try { _ = await _hidpp.SetDpiAsync(config.Dpi); } catch { }
+            _hidpp.RequestDpiChange();
             WriteRuntimeStatus();
         });
     }
@@ -81,6 +86,7 @@ internal sealed class MouseBridgeContext : ApplicationContext
     {
         SafeBeginInvoke(() =>
         {
+            if (_exiting) return;
             _settings.SetHidppStatus(status);
             _deviceStatus.Text = status.Connected ? Strings.DeviceConnected : Strings.DeviceDisconnected;
             if (status.SupportedDpis.Count > 0) _config.SetSupportedDpis(status.SupportedDpis);
@@ -113,6 +119,7 @@ internal sealed class MouseBridgeContext : ApplicationContext
             $"Mappings: {(_mappingsEnabled ? "enabled" : "paused")}\n" +
             $"HID++: {(status.Connected ? "connected" : "not connected")}\n" +
             $"DPI: {dpi}\n" +
+            $"Device status: {status.LastError ?? "OK"}\n" +
             $"Config: {_config.ConfigPath}\n" +
             $"Log: {DiagnosticLog.Shared.FilePath}\n\n" +
             "Windows UIPI prevents SendInput from targeting applications running at a higher integrity level.",
@@ -124,7 +131,7 @@ internal sealed class MouseBridgeContext : ApplicationContext
     private static void ShowAbout()
     {
         MessageBox.Show(
-            "MouseBridge 0.1.0-preview\n\n" +
+             $"MouseBridge {WindowsUpdate.DisplayVersion}\n\n" +
             "Copyright © 2026 guomingchao and MouseBridge contributors.\n\n" +
             "Free software under GPL-3.0-or-later, without warranty. You may copy, modify, and redistribute it under the license. " +
             "The complete license, third-party notices, and corresponding-source information are included in the distribution.\n\n" +
@@ -144,6 +151,7 @@ internal sealed class MouseBridgeContext : ApplicationContext
 
     private void WaitForShowRequest(CancellationToken cancellationToken)
     {
+        if (cancellationToken.IsCancellationRequested) return;
         WaitHandle[] handles = [_showSettingsEvent, cancellationToken.WaitHandle];
         while (!cancellationToken.IsCancellationRequested)
         {
@@ -162,7 +170,8 @@ internal sealed class MouseBridgeContext : ApplicationContext
     {
         if (_exiting) return;
         _exiting = true;
-        _runtimeStatusTimer.Stop();
+        _runtimeStatusTimer.Dispose();
+        _updates.Dispose();
         _showWaitStop.Cancel();
         _config.Changed -= ConfigChanged;
         _config.Dispose();
