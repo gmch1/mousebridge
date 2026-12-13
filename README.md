@@ -7,7 +7,7 @@ Remap buttons, adjust scroll direction and configure hardware DPI on supported
 Logitech mice. Both apps store settings locally and include a command-line
 interface. The macOS app also supports multi-finger trackpad shortcuts.
 
-[Windows x64 ZIP](https://github.com/gmch1/mousebridge-releases/releases/download/windows-v0.2.0/MouseBridge-v0.2.0-win-x64.zip) · [macOS downloads and release history](https://github.com/gmch1/mousebridge-releases/releases) · [GPL-3.0-or-later](LICENSE)
+[Windows x64 ZIP](https://github.com/gmch1/mousebridge-releases/releases/download/windows-v0.2.1/MouseBridge-v0.2.1-win-x64.zip) · [macOS downloads and release history](https://github.com/gmch1/mousebridge-releases/releases) · [GPL-3.0-or-later](LICENSE)
 
 ## Windows preview
 
@@ -15,8 +15,14 @@ interface. The macOS app also supports multi-finger trackpad shortcuts.
 
 The Windows x64 app uses Win32 and needs no additional runtime. Extract the ZIP
 and run `MouseBridge.exe`. Click the blue mouse icon or launch again to reopen
-settings. M750 L Bluetooth input and DPI still need physical testing on Windows.
+settings. The interface follows Windows by default. Choose Simplified Chinese
+or English under **Language**, then click **Save and apply**.
+M750 L Bluetooth input and DPI still need physical testing on Windows.
 Trackpad features below apply to macOS only.
+
+<p align="center">
+  <img src="docs/images/windows-settings-en.png" alt="Windows settings in English" width="480">
+</p>
 
 ## macOS settings preview
 
