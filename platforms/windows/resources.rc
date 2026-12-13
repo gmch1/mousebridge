@@ -1,0 +1,66 @@
+#include <windows.h>
+#include <commctrl.h>
+1 RT_MANIFEST "app.manifest"
+1 ICON "mouse.ico"
+1 VERSIONINFO
+FILEVERSION @NUMERIC@
+PRODUCTVERSION @NUMERIC@
+FILEOS VOS_NT_WINDOWS32
+FILETYPE VFT_APP
+BEGIN
+ BLOCK "StringFileInfo"
+ BEGIN
+  BLOCK "040904b0"
+  BEGIN
+   VALUE "CompanyName", "MouseBridge contributors"
+   VALUE "FileDescription", "MouseBridge for Windows"
+   VALUE "FileVersion", "@VERSION@"
+   VALUE "OriginalFilename", "MouseBridge.exe"
+   VALUE "ProductName", "MouseBridge"
+   VALUE "ProductVersion", "@VERSION@"
+  END
+ END
+ BLOCK "VarFileInfo"
+ BEGIN
+  VALUE "Translation", 0x0409, 1200
+ END
+END
+
+100 DIALOGEX 0,0,334,323
+STYLE DS_SETFONT | DS_CENTER | WS_CAPTION | WS_SYSMENU | WS_MINIMIZEBOX | WS_POPUP
+EXSTYLE WS_EX_APPWINDOW
+CAPTION "MouseBridge settings"
+FONT 9, "Segoe UI"
+BEGIN
+ ICON 1, -1, 12,10,22,22
+ LTEXT "MouseBridge",-1,42,10,95,11
+ LTEXT "Connecting...",101,42,23,282,12
+ LTEXT "",102,143,10,179,11,SS_RIGHT
+
+ GROUPBOX "Mouse buttons",-1,11,41,312,90
+ LTEXT "Middle button",-1,22,60,84,10
+ EDITTEXT 110,111,56,200,15,ES_AUTOHSCROLL
+ LTEXT "Back",-1,22,79,84,10
+ EDITTEXT 111,111,75,200,15,ES_AUTOHSCROLL
+ LTEXT "Forward",-1,22,98,84,10
+ EDITTEXT 112,111,94,200,15,ES_AUTOHSCROLL
+ LTEXT "Try ctrl+r or alt+left. Leave blank for default, or type none to disable.",-1,22,114,294,11
+
+ GROUPBOX "Scrolling and sensitivity",-1,11,138,312,86
+ AUTOCHECKBOX "Reverse vertical scroll",120,22,154,135,12
+ AUTOCHECKBOX "Reverse horizontal scroll",121,169,154,143,12
+ LTEXT "Lines per notch",-1,22,176,78,12
+ CONTROL "",130,"msctls_trackbar32",TBS_NOTICKS | WS_TABSTOP,104,172,142,19
+ LTEXT "",132,248,176,64,12,SS_RIGHT
+ LTEXT "Hardware DPI",-1,22,201,78,12
+ CONTROL "",131,"msctls_trackbar32",TBS_NOTICKS | WS_TABSTOP,104,197,142,19
+ LTEXT "",133,240,201,72,12,SS_RIGHT
+
+ AUTOCHECKBOX "Check GitHub for updates daily",122,14,234,186,14
+ PUSHBUTTON "Check for updates...",203,211,231,111,19
+ LTEXT "",103,14,257,307,22
+ PUSHBUTTON "Diagnostics",202,12,290,65,21
+ PUSHBUTTON "Pause",201,82,290,60,21
+ PUSHBUTTON "Exit",204,147,290,48,21
+ DEFPUSHBUTTON "Save and apply",IDOK,224,290,98,21
+END

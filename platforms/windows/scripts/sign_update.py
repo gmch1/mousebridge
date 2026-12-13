@@ -40,7 +40,7 @@ if __name__ == "__main__":
     seed = base64.b64decode(os.environ["SPARKLE_PRIVATE_KEY"].strip(), validate=True)
     key = Ed25519PrivateKey.from_private_bytes(seed)
     public = base64.b64encode(key.public_key().public_bytes_raw()).decode()
-    source = Path(__file__).resolve().parents[1] / "MouseBridge" / "WindowsUpdate.cs"
-    if f'const string PublicKey = "{public}";' not in source.read_text(encoding="utf-8"):
+    source = Path(__file__).resolve().parents[1] / "src" / "update.rs"
+    if f'const PUBLIC_KEY: &str = "{public}";' not in source.read_text(encoding="utf-8"):
         raise ValueError("Wrong Windows signing key")
     archive.with_name(f"windows{flavor(archive)}.json").write_text(manifest(archive, version, key), encoding="ascii")
