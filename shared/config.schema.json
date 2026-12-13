@@ -1,6 +1,6 @@
 {
   "$schema": "https://json-schema.org/draft/2020-12/schema",
-  "$id": "https://github.com/gmch1/mousebridge-macos/shared/config.schema.json",
+  "$id": "https://github.com/gmch1/mousebridge/shared/config.schema.json",
   "title": "MouseBridge cross-platform configuration",
   "type": "object",
   "additionalProperties": false,

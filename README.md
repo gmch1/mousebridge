@@ -1,29 +1,22 @@
-# MouseBridge for macOS
+# MouseBridge
 
 English | [简体中文](README.zh-CN.md)
 
-MouseBridge is a GPL-3.0-or-later native macOS foundation for mouse button
-mapping, trackpad multi-finger shortcuts, mouse-only wheel control, and
-Logitech HID++ hardware DPI configuration. It was created for people who only
-need a few input features and do not want to keep a large vendor suite running
-in the background.
+MouseBridge is a lightweight, native mouse utility for macOS and Windows.
+Remap buttons, adjust scroll direction and configure hardware DPI on supported
+Logitech mice. Both apps store settings locally and include a command-line
+interface. The macOS app also supports multi-finger trackpad shortcuts.
 
-The project deliberately exposes useful low-level capabilities through a small
-AppKit UI, a versioned JSON file, and a CLI. This makes it practical for users,
-scripts, and coding agents such as Codex to extend without first replacing a
-large framework.
-
-[Download the latest release](https://github.com/gmch1/mousebridge-releases/releases)
+[Windows x64 ZIP](https://github.com/gmch1/mousebridge-releases/releases/download/windows-v0.2.0/MouseBridge-v0.2.0-win-x64.zip) · [macOS downloads and release history](https://github.com/gmch1/mousebridge-releases/releases) · [GPL-3.0-or-later](LICENSE)
 
 ## Windows preview
 
-[Download the portable Windows x64 preview](https://github.com/gmch1/mousebridge-releases/releases/download/windows-v0.1.2/MouseBridge-v0.1.2-portable-win-x64.zip) · [Setup and source](platforms/windows/README.md)
+[Native Rust build and setup](platforms/windows/README.md) · [Windows CI](https://github.com/gmch1/mousebridge/actions/workflows/windows.yml)
 
-Windows 10 22H2 and Windows 11 users can configure mouse buttons, scroll
-direction and hardware DPI. The portable ZIP includes .NET 8 Desktop Runtime
-(x64). Extract it and run `MouseBridge.exe` to open settings. The blue mouse
-icon in the notification area reopens the window. M750 L Bluetooth input and DPI still need
-physical testing on Windows. The trackpad features below apply to macOS only.
+The Windows x64 app uses Win32 and needs no additional runtime. Extract the ZIP
+and run `MouseBridge.exe`. Click the blue mouse icon or launch again to reopen
+settings. M750 L Bluetooth input and DPI still need physical testing on Windows.
+Trackpad features below apply to macOS only.
 
 ## macOS settings preview
 

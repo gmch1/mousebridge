@@ -17,7 +17,7 @@ import threading
 import time
 import zipfile
 
-from sign_update import Ed25519PrivateKey, flavor, manifest
+from sign_update import Ed25519PrivateKey, manifest
 
 
 def run(*args):
@@ -51,26 +51,30 @@ def exercise(folder, archive, version, url):
     public = base64.b64encode(key.public_key().public_bytes_raw()).decode()
     feed = folder / "web" / "windows-appcast"
     feed.mkdir()
-    variant = flavor(archive)
-    (feed / f"windows{variant}.json").write_text(manifest(archive, version, key), encoding="ascii")
+    (feed / "windows.json").write_text(manifest(archive, version, key), encoding="ascii")
     package = folder / "web" / f"windows-v{version}"
     package.mkdir()
     shutil.copyfile(archive, package / archive.name)
-    source = Path(__file__).resolve().parents[1] / "MouseBridge"
+    source = Path(__file__).resolve().parents[1]
     project = folder / "old"
-    shutil.copytree(source, project, ignore=shutil.ignore_patterns("obj", "bin"))
-    update = project / "WindowsUpdate.cs"
+    shutil.copytree(source, project, ignore=shutil.ignore_patterns("target", "out", "__pycache__"))
+    update = project / "src/update.rs"
     text = update.read_text(encoding="utf-8")
-    for field, value in [("PublicKey", public), ("Downloads", url)]:
-        prefix = f'const string {field} = "'
-        start = text.index(prefix) + len(prefix)
-        text = text[:start] + value + text[text.index('"', start):]
-    update.write_text(text, encoding="utf-8")
+    start = text.index('const PUBLIC_KEY: &str = "') + len('const PUBLIC_KEY: &str = "')
+    update.write_text(text[:start] + public + text[text.index('"', start):], encoding="utf-8")
+    install = project / "src/install.rs"
+    network = install.read_text(encoding="utf-8")
+    network = network.replace('"github.com"', '"127.0.0.1"').replace('u16 = 443;', 'u16 = ' + url.split(':')[-1] + ';')
+    network = network.replace('/gmch1/mousebridge-releases/releases/download', '').replace("WINHTTP_FLAG_SECURE,", "0,")
+    install.write_text(network, encoding="utf-8")
+    cargo = project / "Cargo.toml"
+    cargo.write_text(cargo.read_text().replace(f'version = "{version}"', 'version = "0.0.1"', 1))
+    subprocess.run(["cargo", "build", "--offline", "--target-dir", str(source / "target/ci-test")],
+                   cwd=project, check=True, timeout=240)
     install = folder / "Test installation"
-    subprocess.run(["dotnet", "publish", project / "MouseBridge.csproj", "-c", "Release",
-                    "-r", "win-x64", "-p:PublishSingleFile=true", f"-p:PortableBuild={str(bool(variant)).lower()}",
-                    "-p:Version=0.0.1", "-o", install], check=True, timeout=180)
+    install.mkdir()
     app = install / "MouseBridge.exe"
+    shutil.copyfile(source / "target/ci-test/debug/MouseBridge.exe", app)
     run(app, "config", "set", "back", "ctrl+shift+r")
     before = json.loads(run(app, "config", "get"))
     assert before["automaticUpdates"] is True and before["backAction"] == "ctrl+shift+r"

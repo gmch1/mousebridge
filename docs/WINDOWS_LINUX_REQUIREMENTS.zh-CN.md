@@ -2,7 +2,7 @@
 
 状态：Windows 预览版与 Linux 开发基线
 目标分支为 `main`，Windows 实现位于 `platforms/windows`。
-适用项目：https://github.com/gmch1/mousebridge-macos
+适用项目：https://github.com/gmch1/mousebridge
 
 ## 1. 背景与目标
 
@@ -166,7 +166,7 @@ CLI 应返回稳定退出码：成功为 0，参数错误为 2，运行/设备�
 
 ## 6. Windows 实现要求
 
-推荐首版技术栈：.NET 8 WinForms + Win32 P/Invoke，不引入第三方 NuGet 运行时依赖。
+Windows 0.2.0 起使用 Rust 和原生 Win32 控件，交付单个 x64 可执行文件，不要求安装 .NET。
 
 ### 6.1 输入与注入
 
@@ -180,14 +180,14 @@ Windows 版只提供鼠标功能，不开发触控板手势或快捷键。
 
 ### 6.2 DPI 传输
 
-- 使用 Windows HID/SetupAPI 枚举 `VID_046D&PID_B02C` 接口。
+- 使用 Windows HID 和 Configuration Manager 枚举 `VID_046D&PID_B02C` 接口。
 - 不按枚举顺序盲选接口；应发送 HID++ feature 查询确认接口。
 - 支持 Bluetooth HID 接口多实例情况。
 - 记录打开失败、超时、报告长度和匹配结果，但日志不得包含用户输入内容。
 
 ### 6.3 UI 与生命周期
 
-- WinForms 设置窗口。
+- Win32 原生设置窗口。
 - 通知区域图标，菜单包含：打开设置、暂停/恢复映射、诊断信息、退出。
 - 点击窗口关闭时默认缩到托盘；菜单“退出”才真正停止。
 - 保存后立即应用，不需要重启。

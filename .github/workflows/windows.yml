@@ -2,7 +2,7 @@ name: windows
 
 on:
   push:
-    branches: [main, windows]
+    branches: [main, windows, feat/windows-rust]
     tags: ["windows-v*"]
     paths:
       - "platforms/windows/**"
@@ -26,71 +26,52 @@ jobs:
   build-win-x64:
     runs-on: windows-latest
     timeout-minutes: 12
+    defaults:
+      run:
+        working-directory: platforms/windows
     env:
-      DOTNET_CLI_TELEMETRY_OPTOUT: "1"
-      DOTNET_NOLOGO: "1"
       PYTHONUTF8: "1"
-      PROJECT: platforms/windows/MouseBridge/MouseBridge.csproj
     steps:
       - uses: actions/checkout@v4
-      - uses: actions/setup-dotnet@v4
-        with:
-          dotnet-version: 8.0.x
-      - name: Read Windows version
-        run: |
-          dotnet new globaljson --sdk-version 8.0.100 --roll-forward latestFeature
-          $version = ([xml](Get-Content $env:PROJECT -Raw)).SelectSingleNode('/Project/PropertyGroup/Version').InnerText.Trim()
-          if ($env:GITHUB_REF_TYPE -eq "tag" -and $env:GITHUB_REF_NAME -ne "windows-v$version") { throw "Invalid release tag" }
-          "VERSION=$version" >> $env:GITHUB_ENV
-      - name: Restore
-        run: dotnet restore $env:PROJECT
-      - name: Build without warnings
-        run: dotnet build $env:PROJECT -c Release --no-restore --warnaserror
-      - name: Built-in unit and protocol self-test
-        run: '& platforms/windows/MouseBridge/bin/Release/net8.0-windows/MouseBridge.exe --self-test'
-      - name: Publish framework-dependent win-x64
-        run: dotnet publish $env:PROJECT -c Release -r win-x64 --self-contained false -p:PublishSingleFile=true -o platforms/windows/out/publish
-      - name: Verify published executable
-        run: '& platforms/windows/out/publish/MouseBridge.exe --self-test'
-      - name: Package preview and SHA-256
-        run: >-
-          ./platforms/windows/scripts/package.ps1
-          -PublishDirectory platforms/windows/out/publish
-          -OutputDirectory platforms/windows/out/package
-          -Version $env:VERSION
-          -Commit $env:GITHUB_SHA
-      - name: Publish standalone Windows preview with desktop runtime
-        run: |
-          dotnet publish $env:PROJECT -c Release -p:PortableBuild=true --warnaserror -o platforms/windows/out/portable
-          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
-          ./platforms/windows/scripts/package.ps1 -Portable -PublishDirectory platforms/windows/out/portable -OutputDirectory platforms/windows/out/package -Version $env:VERSION -Commit $env:GITHUB_SHA
       - uses: actions/setup-python@v5
         with:
           python-version: "3.12"
-      - name: Verify startup, close and reopen without a system desktop runtime
+      - name: Read Windows version
         run: |
-          $compare = @()
-          if ($env:VERSION -eq "0.1.2") {
-            $file = "MouseBridge-v0.1.1-win-x64.zip"
-            Invoke-WebRequest "https://github.com/gmch1/mousebridge-releases/releases/download/windows-v0.1.1/$file" -OutFile $file
-            $compare = @($file)
-          }
-          python platforms/windows/scripts/test_startup.py "platforms/windows/out/package/MouseBridge-v$env:VERSION-portable-win-x64.zip" @compare
-      - name: Exercise signed update and actual application restart with an ephemeral key
+          $version = python -c "import tomllib; print(tomllib.load(open('Cargo.toml','rb'))['package']['version'])"
+          if ($env:GITHUB_REF_TYPE -eq "tag" -and $env:GITHUB_REF_NAME -ne "windows-v$version") { throw "Invalid release tag" }
+          "VERSION=$version" >> $env:GITHUB_ENV
+          rustup default stable-msvc
+          rustc -V
+      - name: Rust unit tests
+        run: cargo test --locked
+      - name: Build native Windows x64
+        run: cargo build --release --locked
+      - name: Verify resources and package
+        run: |
+          $exe = Get-Item target/release/MouseBridge.exe
+          if ($exe.VersionInfo.FileVersion -ne "$env:VERSION.0") { throw "Unexpected version $($exe.VersionInfo.FileVersion)" }
+          python scripts/package.py $env:VERSION
+      - name: Check actual startup, tray lifecycle and second launch
+        run: python scripts/test_startup.py "out/package/MouseBridge-v$env:VERSION-win-x64.zip"
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: Windows-settings
+          path: platforms/windows/out/settings.png
+          if-no-files-found: ignore
+      - name: Exercise signed upgrade with a disposable key
         run: |
           python -m pip install "cryptography>=42"
-          python platforms/windows/scripts/test_update.py "platforms/windows/out/package/MouseBridge-v$env:VERSION-win-x64.zip" $env:VERSION
-          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
-          python platforms/windows/scripts/test_update.py "platforms/windows/out/package/MouseBridge-v$env:VERSION-portable-win-x64.zip" $env:VERSION
-      - name: Sign tagged Windows feed and package corresponding source
+          python scripts/test_update.py "out/package/MouseBridge-v$env:VERSION-win-x64.zip" $env:VERSION
+      - name: Sign the release feed and archive corresponding source
         if: startsWith(github.ref, 'refs/tags/windows-v')
+        working-directory: .
         env:
           SPARKLE_PRIVATE_KEY: ${{ secrets.SPARKLE_PRIVATE_KEY }}
         run: |
           $dir = "platforms/windows/out/package"
           python platforms/windows/scripts/sign_update.py "$dir/MouseBridge-v$env:VERSION-win-x64.zip" $env:VERSION
-          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
-          python platforms/windows/scripts/sign_update.py "$dir/MouseBridge-v$env:VERSION-portable-win-x64.zip" $env:VERSION
           if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
           git archive --format=zip -o "$dir/MouseBridge-v$env:VERSION-win-source.zip" HEAD platforms/windows shared .github/workflows/windows.yml LICENSE LICENSES COPYRIGHT THIRD_PARTY_NOTICES.md SOURCE.md
       - uses: actions/upload-artifact@v4
