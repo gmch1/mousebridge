@@ -1,4 +1,5 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
+use crate::language::tr;
 use crate::{
     config::{dir, log},
     update::{due, Update, LIMIT, PUBLIC_KEY},
@@ -72,12 +73,19 @@ fn fetch(path: &str, limit: usize) -> Result<Vec<u8>> {
             &mut n,
             null_mut(),
         ))?;
-        ensure!(code == 200, "GitHub returned HTTP {code}");
+        ensure!(
+            code == 200,
+            "{} HTTP {code}",
+            tr("GitHub returned", "GitHub 返回")
+        );
         let mut out = Vec::new();
         let mut buf = [0u8; 32768];
         let start = Instant::now();
         loop {
-            ensure!(start.elapsed().as_secs() < 180, "Download timed out");
+            ensure!(
+                start.elapsed().as_secs() < 180,
+                tr("Download timed out", "下载超时")
+            );
             check(WinHttpReadData(
                 request.0,
                 buf.as_mut_ptr().cast(),
@@ -87,7 +95,10 @@ fn fetch(path: &str, limit: usize) -> Result<Vec<u8>> {
             if n == 0 {
                 break;
             }
-            ensure!(out.len() + n as usize <= limit, "Oversized download");
+            ensure!(
+                out.len() + n as usize <= limit,
+                tr("Oversized download", "下载文件过大")
+            );
             out.extend_from_slice(&buf[..n as usize]);
         }
         Ok(out)
@@ -119,7 +130,7 @@ pub fn download(item: &Update) -> Result<Vec<u8>> {
 fn root() -> Result<PathBuf> {
     Ok(std::env::current_exe()?
         .parent()
-        .context("No installation directory")?
+        .context(tr("No installation directory", "找不到安装目录"))?
         .to_owned())
 }
 fn valid(id: &str) -> bool {
@@ -143,7 +154,7 @@ fn cleanup(base: &Path, id: &str) {
     }
 }
 pub fn notify_ready(id: &str) -> Result<()> {
-    ensure!(valid(id), "Invalid update identifier");
+    ensure!(valid(id), tr("Invalid update identifier", "更新标识无效"));
     Handle::event(&ready(id))?.set();
     let base = root()?;
     let id = id.to_owned();
@@ -163,7 +174,10 @@ pub fn stage(item: &Update, bytes: &[u8]) -> Result<()> {
     let app = base.join("MouseBridge.exe");
     ensure!(
         std::env::current_exe()? == app,
-        "Keep the executable named MouseBridge.exe"
+        tr(
+            "Keep the executable named MouseBridge.exe",
+            "请保留程序文件名 MouseBridge.exe"
+        )
     );
     let id = format!(
         "{:032x}",
@@ -187,7 +201,10 @@ pub fn stage(item: &Update, bytes: &[u8]) -> Result<()> {
 fn read_small(p: PathBuf, limit: u64) -> Result<Vec<u8>> {
     let mut bytes = vec![];
     File::open(p)?.take(limit + 1).read_to_end(&mut bytes)?;
-    ensure!(bytes.len() as u64 <= limit, "File too large");
+    ensure!(
+        bytes.len() as u64 <= limit,
+        tr("File too large", "文件过大")
+    );
     Ok(bytes)
 }
 fn replace(target: &Path, source: &Path, backup: Option<&Path>) -> Result<()> {
@@ -205,7 +222,10 @@ fn replace(target: &Path, source: &Path, backup: Option<&Path>) -> Result<()> {
 }
 fn swap(base: &Path, app: &Path, id: &str) -> Result<()> {
     let item = Update::parse(&read_small(path(base, id, ".json"), 16384)?, PUBLIC_KEY)?;
-    ensure!(item.newer()?, "Refusing downgrade");
+    ensure!(
+        item.newer()?,
+        tr("Refusing downgrade", "更新版本必须高于当前版本")
+    );
     let exe = item.extract(&read_small(path(base, id, ".zip"), LIMIT as u64)?)?;
     let new = path(base, id, ".new.exe");
     let backup = path(base, id, ".bak");
@@ -216,13 +236,16 @@ fn swap(base: &Path, app: &Path, id: &str) -> Result<()> {
     let start = Instant::now();
     loop {
         if let Some(status) = test.try_wait()? {
-            ensure!(status.success(), "New program failed self-test");
+            ensure!(
+                status.success(),
+                tr("New program failed self-test", "新版程序未通过自检")
+            );
             break;
         }
         if start.elapsed().as_secs() >= 30 {
             test.kill()?;
             test.wait()?;
-            bail!("Self-test timed out")
+            bail!(tr("Self-test timed out", "自检超时"))
         }
         thread::sleep(Duration::from_millis(100))
     }
@@ -236,12 +259,18 @@ fn swap(base: &Path, app: &Path, id: &str) -> Result<()> {
             }
             ensure!(
                 child.try_wait()?.is_none(),
-                "New program exited before startup"
+                tr(
+                    "New program exited before startup",
+                    "新版程序在启动完成前退出"
+                )
             );
         }
         child.kill()?;
         child.wait()?;
-        bail!("Updated program did not initialize")
+        bail!(tr(
+            "Updated program did not initialize",
+            "新版程序未能完成初始化"
+        ))
     })();
     if let Err(e) = launch {
         replace(app, &backup, None)?;
@@ -254,10 +283,13 @@ pub fn apply(id: &str, pid: u32) -> Result<()> {
     let base = root()?;
     ensure!(
         valid(id) && std::env::current_exe()? == path(&base, id, "") && pid != 0,
-        "Invalid updater invocation"
+        tr("Invalid updater invocation", "更新程序启动参数无效")
     );
     match Handle::new(unsafe { OpenProcess(PROCESS_SYNCHRONIZE, 0, pid) }) {
-        Ok(parent) => ensure!(parent.wait(15000), "MouseBridge is still running"),
+        Ok(parent) => ensure!(
+            parent.wait(15000),
+            tr("MouseBridge is still running", "MouseBridge 仍在运行")
+        ),
         Err(e)
             if e.downcast_ref::<io::Error>().and_then(|v| v.raw_os_error())
                 == Some(ERROR_INVALID_PARAMETER as i32) => {}

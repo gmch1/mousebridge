@@ -18,6 +18,7 @@ import time
 import zipfile
 
 from sign_update import Ed25519PrivateKey, manifest
+from test_startup import read_text
 
 
 def run(*args):
@@ -39,6 +40,15 @@ def approve_test_update(process):
         if dialog:
             user.GetWindowThreadProcessId(dialog, ctypes.byref(pid))
             if pid.value == process.pid and user.GetDlgItem(dialog, 6) and user.GetDlgItem(dialog, 7):
+                labels = []
+                @ctypes.WINFUNCTYPE(wintypes.BOOL, wintypes.HWND, wintypes.LPARAM)
+                def collect(child, _):
+                    labels.append(read_text(child))
+                    return True
+                user.EnumChildWindows(wintypes.HWND(dialog), collect, 0)
+                body = " ".join(labels)
+                assert "发现新版本" in body, body
+                print("PASS Chinese update confirmation")
                 if user.PostMessageW(dialog, 0x0111, 6, 0):  # WM_COMMAND, IDYES
                     return
         time.sleep(.25)
@@ -76,6 +86,7 @@ def exercise(folder, archive, version, url):
     app = install / "MouseBridge.exe"
     shutil.copyfile(source / "target/ci-test/debug/MouseBridge.exe", app)
     run(app, "config", "set", "back", "ctrl+shift+r")
+    run(app, "config", "set", "language", "zh-CN")
     before = json.loads(run(app, "config", "get"))
     assert before["automaticUpdates"] is True and before["backAction"] == "ctrl+shift+r"
     data = Path(os.environ["LOCALAPPDATA"]) / "MouseBridge"

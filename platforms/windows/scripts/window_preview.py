@@ -7,7 +7,7 @@ import struct
 import zlib
 
 
-def capture(hwnd):
+def capture(hwnd, language):
     user, gdi = ct.windll.user32, ct.windll.gdi32
     user.GetWindowRect.argtypes = [win.HWND, ct.POINTER(win.RECT)]
     user.PrintWindow.argtypes = [win.HWND, win.HDC, win.UINT]
@@ -46,5 +46,5 @@ def capture(hwnd):
     rgb[0::3], rgb[1::3], rgb[2::3] = raw[2::4], raw[1::4], raw[0::4]
     rows = b"".join(b"\0" + rgb[i:i+w*3] for i in range(0, len(rgb), w*3))
     header = struct.pack(">IIBBBBB", w, h, 8, 2, 0, 0, 0)
-    Path("out/settings.png").write_bytes(b"\x89PNG\r\n\x1a\n" + chunk(b"IHDR", header) +
+    Path(f"out/settings-{language}.png").write_bytes(b"\x89PNG\r\n\x1a\n" + chunk(b"IHDR", header) +
                                           chunk(b"IDAT", zlib.compress(rows)) + chunk(b"IEND", b""))

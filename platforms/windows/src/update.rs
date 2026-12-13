@@ -1,4 +1,5 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
+use crate::language::tr;
 use anyhow::{ensure, Context, Result};
 use base64::{engine::general_purpose::STANDARD, Engine};
 use ed25519_dalek::{Signature, VerifyingKey};
@@ -24,11 +25,13 @@ fn version(s: &str) -> Result<[u16; 3]> {
     let mut parts = s.split('.');
     let mut out = [0; 3];
     for v in &mut out {
-        let part = parts.next().context("Incomplete version")?;
+        let part = parts
+            .next()
+            .context(tr("Incomplete version", "版本号不完整"))?;
         *v = part.parse()?;
-        ensure!(part == v.to_string(), "Invalid version")
+        ensure!(part == v.to_string(), tr("Invalid version", "版本号无效"))
     }
-    ensure!(parts.next().is_none(), "Invalid version");
+    ensure!(parts.next().is_none(), tr("Invalid version", "版本号无效"));
     Ok(out)
 }
 pub fn due(now: SystemTime, last: Option<SystemTime>) -> bool {
@@ -44,22 +47,28 @@ impl Update {
         .into_bytes()
     }
     pub fn parse(bytes: &[u8], public: &str) -> Result<Self> {
-        ensure!(bytes.len() <= 16384, "Oversized manifest");
+        ensure!(
+            bytes.len() <= 16384,
+            tr("Oversized manifest", "更新清单过大")
+        );
         let update: Self = serde_json::from_slice(bytes)?;
         version(&update.version)?;
         ensure!(
             update.sha256.len() == 64 && update.sha256.bytes().all(|b| b.is_ascii_hexdigit()),
-            "Invalid SHA-256"
+            tr("Invalid SHA-256", "SHA-256 校验值无效")
         );
         let key = VerifyingKey::from_bytes(STANDARD.decode(public)?.as_slice().try_into()?)
             .ok()
-            .context("Invalid verification key")?;
+            .context(tr("Invalid verification key", "签名验证公钥无效"))?;
         let signature = Signature::from_slice(&STANDARD.decode(&update.signature)?)
             .ok()
-            .context("Invalid signature")?;
+            .context(tr("Invalid signature", "签名无效"))?;
         key.verify_strict(&update.message(), &signature)
             .ok()
-            .context("Manifest signature verification failed")?;
+            .context(tr(
+                "Manifest signature verification failed",
+                "更新清单签名验证失败",
+            ))?;
         Ok(update)
     }
     pub fn newer(&self) -> Result<bool> {
@@ -72,7 +81,7 @@ impl Update {
         ensure!(
             bytes.len() <= LIMIT
                 && format!("{:x}", Sha256::digest(bytes)).eq_ignore_ascii_case(&self.sha256),
-            "ZIP checksum mismatch"
+            tr("ZIP checksum mismatch", "ZIP 文件校验失败")
         );
         Ok(())
     }
@@ -82,12 +91,15 @@ impl Update {
         let name = format!("{}/MouseBridge.exe", self.name());
         let mut app = zip.by_name(&name)?;
         let size = app.size();
-        ensure!(size > 0 && size <= 2 * LIMIT as u64, "Invalid update size");
+        ensure!(
+            size > 0 && size <= 2 * LIMIT as u64,
+            tr("Invalid update size", "更新文件大小无效")
+        );
         let mut data = vec![];
         app.by_ref().take(size + 1).read_to_end(&mut data)?;
         ensure!(
             data.len() as u64 == size && data.starts_with(b"MZ"),
-            "Invalid executable"
+            tr("Invalid executable", "可执行文件无效")
         );
         Ok(data)
     }

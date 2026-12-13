@@ -1,6 +1,6 @@
 # MouseBridge for Windows
 
-**0.2.0-preview** is a single native Rust executable for Windows 10 22H2 and
+**0.2.1-preview** is a single native Rust executable for Windows 10 22H2 and
 Windows 11 x64. It uses Win32 controls, the Windows notification area, HID
 and WinHTTP. There is no .NET, WebView or separate language runtime to install.
 No administrator privileges are requested.
@@ -18,6 +18,17 @@ No administrator privileges are requested.
 Windows may place the icon in the hidden icons area. If the program cannot
 start, check the error dialog and `%LOCALAPPDATA%\MouseBridge\MouseBridge.log`.
 The preview executable has no Authenticode signature.
+
+## Language / 界面语言
+
+By default the app uses Simplified Chinese for Chinese Windows display
+languages and English for all others. Choose **Language** to preview either
+language or return to **System default**. Click **Save and apply** to remember
+your choice. CLI commands, JSON fields and diagnostic keys stay unchanged.
+
+默认跟随 Windows 显示语言。中文系统使用简体中文，其他系统使用英文。
+在“界面语言”中选择“跟随系统”、“简体中文”或“English”即可预览，点击“保存并应用”后
+下次启动仍会使用该设置。
 
 ## Mouse settings
 
@@ -52,6 +63,7 @@ MouseBridge.exe config get
 MouseBridge.exe config set middle|back|forward <shortcut|none>
 MouseBridge.exe config set reverse-vertical|reverse-horizontal|automatic-updates <true|false>
 MouseBridge.exe config set scroll-lines <0-20>
+MouseBridge.exe config set language system|zh-CN|en
 MouseBridge.exe config set dpi <400-4000>
 MouseBridge.exe diagnose
 MouseBridge.exe --self-test
@@ -80,7 +92,7 @@ C++ Build Tools and Windows SDK. Run these from `platforms/windows`.
 cargo test --locked
 cargo build --locked --release
 .\target\release\MouseBridge.exe --self-test
-python scripts/package.py 0.2.0
+python scripts/package.py 0.2.1
 ```
 
 The Windows workflow checks the PE version, runs native tests, opens the

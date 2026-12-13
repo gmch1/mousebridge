@@ -1,4 +1,5 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
+use crate::language::{tr, Language};
 use anyhow::{bail, ensure, Context, Result};
 use serde::{Deserialize, Serialize};
 use std::{
@@ -12,6 +13,7 @@ use std::{
 #[serde(default, rename_all = "camelCase", deny_unknown_fields)]
 pub struct Config {
     pub schema_version: i32,
+    pub language: Language,
     pub middle_action: String,
     pub back_action: String,
     pub forward_action: String,
@@ -25,6 +27,7 @@ impl Default for Config {
     fn default() -> Self {
         Self {
             schema_version: 1,
+            language: Language::System,
             middle_action: String::new(),
             back_action: "ctrl+r".into(),
             forward_action: "ctrl+w".into(),
@@ -46,7 +49,7 @@ pub enum Action {
 }
 impl Action {
     pub fn parse(raw: &str) -> Result<(String, Self)> {
-        ensure!(raw.len() <= 128, "Shortcut too long");
+        ensure!(raw.len() <= 128, tr("Shortcut too long", "快捷键过长"));
         let s = raw.trim().to_ascii_lowercase();
         if s.is_empty() {
             return Ok((s, Self::Pass));
@@ -86,14 +89,16 @@ impl Action {
                 last.as_bytes()[0].to_ascii_uppercase() as u16
             }
             _ if last.starts_with('f') => {
-                let n: u16 = last[1..].parse().context("Invalid function key")?;
+                let n: u16 = last[1..]
+                    .parse()
+                    .context(tr("Invalid function key", "功能键无效"))?;
                 ensure!(
                     (1..=24).contains(&n) && last == format!("f{n}"),
-                    "Expected f1 to f24"
+                    tr("Expected f1 to f24", "功能键应为 F1 至 F24")
                 );
                 111 + n
             }
-            _ => bail!("Invalid shortcut key"),
+            _ => bail!(tr("Invalid shortcut key", "快捷键无效，请检查按键名称。")),
         };
         let mut mods = vec![];
         let mut names = vec![];
@@ -103,9 +108,15 @@ impl Action {
                 "shift" => ("shift", 16),
                 "alt" | "opt" | "option" => ("alt", 18),
                 "meta" | "win" | "cmd" | "command" => ("meta", 91),
-                _ => bail!("Unknown modifier"),
+                _ => bail!(tr(
+                    "Unknown modifier",
+                    "无法识别修饰键，请使用 ctrl、shift、alt 或 meta。"
+                )),
             };
-            ensure!(!mods.contains(&vk), "Duplicate modifier");
+            ensure!(
+                !mods.contains(&vk),
+                tr("Duplicate modifier", "修饰键重复。")
+            );
             mods.push(vk);
             names.push(name);
         }
@@ -116,7 +127,13 @@ impl Action {
 
 impl Config {
     pub fn normalize(&mut self) -> Result<[Action; 3]> {
-        ensure!(self.schema_version == 1, "Expected configuration schema 1");
+        ensure!(
+            self.schema_version == 1,
+            tr(
+                "Expected configuration schema 1",
+                "需要版本号为 1 的配置文件。"
+            )
+        );
         self.dpi = self.dpi.clamp(400, 4000);
         self.scroll_lines = self.scroll_lines.clamp(0, 20);
         let mut actions = std::array::from_fn(|_| Action::Pass);
@@ -151,6 +168,17 @@ impl Config {
     }
     pub fn set(&mut self, k: &str, v: &str) -> Result<()> {
         match k {
+            "language" => {
+                self.language = match v {
+                    "system" => Language::System,
+                    "en" => Language::English,
+                    "zh-CN" => Language::Chinese,
+                    _ => bail!(tr(
+                        "Expected system, zh-CN or en",
+                        "语言应为 system、zh-CN 或 en"
+                    )),
+                }
+            }
             "middle" => self.middle_action = v.into(),
             "back" => self.back_action = v.into(),
             "forward" => self.forward_action = v.into(),
@@ -161,13 +189,19 @@ impl Config {
             "automatic-updates" => self.automatic_updates = v.to_ascii_lowercase().parse()?,
             "scroll-lines" => {
                 self.scroll_lines = v.parse()?;
-                ensure!((0..=20).contains(&self.scroll_lines), "Expected 0-20");
+                ensure!(
+                    (0..=20).contains(&self.scroll_lines),
+                    tr("Expected 0-20", "请输入 0 到 20 之间的数值。")
+                );
             }
             "dpi" => {
                 self.dpi = v.parse()?;
-                ensure!((400..=4000).contains(&self.dpi), "Expected 400-4000");
+                ensure!(
+                    (400..=4000).contains(&self.dpi),
+                    tr("Expected 400-4000", "请输入 400 到 4000 之间的数值。")
+                );
             }
-            _ => bail!("Unknown configuration key"),
+            _ => bail!(tr("Unknown configuration key", "无法识别配置项。")),
         }
         self.normalize()?;
         Ok(())
@@ -195,7 +229,7 @@ pub fn log(text: &str) {
     }
 }
 pub fn atomic(path: &Path, item: &impl Serialize) -> Result<()> {
-    fs::create_dir_all(path.parent().context("Invalid path")?)?;
+    fs::create_dir_all(path.parent().context(tr("Invalid path", "路径无效"))?)?;
     let tmp = path.with_extension(format!("{}.tmp", std::process::id()));
     let result = (|| {
         let mut f = File::create(&tmp)?;

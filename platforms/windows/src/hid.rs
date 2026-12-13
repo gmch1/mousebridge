@@ -1,4 +1,5 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
+use crate::language::tr;
 use crate::{config::log, protocol::*, win::*};
 use anyhow::{bail, ensure, Result};
 use std::{
@@ -24,7 +25,34 @@ pub struct Status {
     pub fallback: bool,
     pub input: u16,
     pub output: u16,
-    pub message: String,
+    pub requested: Option<i32>,
+    pub error: Option<String>,
+}
+impl Status {
+    pub fn label(&self) -> String {
+        if let Some(error) = &self.error {
+            return format!("M750 L: {error}");
+        }
+        let Some(actual) = self.current else {
+            return tr("M750 L not connected", "M750 L 未连接").into();
+        };
+        if let Some(desired) = self.requested.filter(|v| *v != actual) {
+            return if crate::language::chinese() {
+                format!("目标值 {desired} DPI，设备返回 {actual} DPI")
+            } else {
+                format!("Requested {desired} DPI, device returned {actual}")
+            };
+        }
+        let source = if self.fallback {
+            tr(" (fallback range)", "（备用范围）")
+        } else {
+            ""
+        };
+        format!(
+            "M750 L {}  |  {actual} DPI{source}",
+            tr("connected", "已连接")
+        )
+    }
 }
 struct Device {
     file: Handle,
@@ -51,12 +79,12 @@ fn devices() -> Result<Vec<Device>> {
         let mut n = 0;
         ensure!(
             CM_Get_Device_Interface_List_SizeW(&mut n, &guid, null(), 0) == CR_SUCCESS,
-            "Cannot enumerate HID devices"
+            tr("Cannot enumerate HID devices", "无法枚举 HID 设备")
         );
         let mut buf = vec![0; n as usize];
         ensure!(
             CM_Get_Device_Interface_ListW(&guid, null(), buf.as_mut_ptr(), n, 0) == CR_SUCCESS,
-            "HID devices changed"
+            tr("HID devices changed", "HID 设备列表已变化")
         );
         // Each entry in the original MULTI_SZ is NUL-terminated.
         for path in buf.split(|x| *x == 0).take_while(|p| !p.is_empty()) {
@@ -122,7 +150,7 @@ impl Device {
         }
         ensure!(
             count > 0 && (!write || count as usize == buf.len()),
-            "Incomplete HID transfer"
+            tr("Incomplete HID transfer", "HID 数据传输不完整")
         );
         Ok(count as usize)
     }
@@ -142,7 +170,7 @@ impl Device {
                 return Ok(reply.to_vec());
             }
         }
-        bail!("HID++ timeout")
+        bail!(tr("HID++ timeout", "HID++ 请求超时"))
     }
     fn read(&self, f: u8) -> Result<i32> {
         dpi(&self.query(f, 2, &[0])?)
@@ -153,7 +181,10 @@ impl Device {
     }
     fn run(&self, target: &mut i32, rx: &Receiver<Option<i32>>, tx: &Sender<Status>) -> Result<()> {
         let feature = self.query(0, 0, &[0x22, 1, 0])?[0];
-        ensure!(feature != 0, "No adjustable DPI feature");
+        ensure!(
+            feature != 0,
+            tr("No adjustable DPI feature", "设备不支持 DPI 调节")
+        );
         let mut values = pages(|page| self.query(feature, 1, &[0, 0, page])).unwrap_or_default();
         let fallback = values.is_empty();
         if fallback {
@@ -183,13 +214,7 @@ impl Device {
                     changed = true;
                     status.current = Some(self.apply(feature, desired)?);
                 }
-                let actual = status.current.expect("read on connect");
-                status.message = if actual == desired {
-                    let source = if fallback { " (fallback range)" } else { "" };
-                    format!("M750 L connected  |  {desired} DPI{source}")
-                } else {
-                    format!("Requested {desired} DPI, device returned {actual}")
-                };
+                status.requested = Some(desired);
                 let _ = tx.send(status.clone());
                 loop {
                     match rx.recv_timeout(Duration::from_secs(5)) {
@@ -201,7 +226,7 @@ impl Device {
                             let actual = self.read(feature)?;
                             if status.current != Some(actual) {
                                 status.current = Some(actual);
-                                status.message = format!("M750 L connected  |  {actual} DPI");
+                                status.requested = None;
                                 let _ = tx.send(status.clone());
                             }
                         }
@@ -229,20 +254,20 @@ impl Worker {
         let (end, done) = mpsc::channel();
         thread::spawn(move || {
             'outer: loop {
-                let mut note = "M750 L not connected".to_string();
+                let mut error = None;
                 match devices() {
                     Ok(list) => {
                         for dev in list {
                             match dev.run(&mut target, &rx, &tx) {
                                 Ok(()) => break 'outer,
-                                Err(e) => note = format!("M750 L: {e}"),
+                                Err(e) => error = Some(e.to_string()),
                             }
                         }
                     }
-                    Err(e) => note = e.to_string(),
+                    Err(e) => error = Some(e.to_string()),
                 }
                 let _ = tx.send(Status {
-                    message: note,
+                    error,
                     ..Default::default()
                 });
                 match rx.recv_timeout(Duration::from_secs(5)) {

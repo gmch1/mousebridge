@@ -1,7 +1,9 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 use crate::{
     config::{self, dir, log, Config},
-    hid, input, install, protocol,
+    hid, input, install,
+    language::{chinese, tr, Language},
+    protocol,
     update::{Update, VERSION},
     win::*,
 };
@@ -29,6 +31,24 @@ const DIAGNOSTICS: i32 = 202;
 const CHECK: i32 = 203;
 const EXIT: i32 = 204;
 const OPEN: i32 = 205;
+const LANGUAGE: i32 = 149;
+fn check_label() -> &'static str {
+    tr("Check for updates...", "检查更新…")
+}
+fn diagnostics_label() -> &'static str {
+    tr("Diagnostics", "诊断信息")
+}
+fn exit_label() -> &'static str {
+    tr("Exit", "退出")
+}
+fn selected_language(w: HWND) -> Language {
+    let i = unsafe { SendDlgItemMessageW(w, LANGUAGE, CB_GETCURSEL, 0, 0) };
+    Language::OPTIONS
+        .get(i as usize)
+        .copied()
+        .unwrap_or_default()
+}
+
 pub fn message(window: HWND, text: &str, flags: u32) -> i32 {
     unsafe {
         MessageBoxW(
@@ -78,7 +98,7 @@ struct Snapshot {
     failures: u32,
     device: hid::Status,
 }
-pub fn diagnose() -> String {
+pub fn diagnose(gui: bool) -> String {
     let status: Snapshot = fs::read(dir().join("runtime-status.json"))
         .ok()
         .and_then(|bytes| serde_json::from_slice::<Snapshot>(&bytes).ok())
@@ -107,6 +127,74 @@ pub fn diagnose() -> String {
         .map_or_else(|| "unavailable".into(), |v| v.to_string());
     let config = dir().join("config.json");
     let log = dir().join("MouseBridge.log");
+    if gui {
+        let running = if status.hook {
+            tr("Running", "运行中")
+        } else {
+            tr("Not running", "未运行")
+        };
+        let enabled = if status.enabled {
+            tr("Enabled", "已启用")
+        } else {
+            tr("Paused", "已暂停")
+        };
+        let unavailable = tr("Unavailable", "不可用");
+        let source = match (d.connected, d.fallback) {
+            (false, _) => unavailable,
+            (_, true) => tr("Fallback range", "备用范围"),
+            _ => tr("Device", "设备报告"),
+        };
+        let range = if d.values.is_empty() {
+            unavailable
+        } else {
+            &range
+        };
+        let current = if d.current.is_none() {
+            unavailable
+        } else {
+            &current
+        };
+        let connection = if d.connected {
+            tr("Connected", "已连接")
+        } else {
+            tr("Disconnected", "未连接")
+        };
+        return [
+            format!(
+                "MouseBridge {VERSION}-preview  ·  Windows {}",
+                std::env::consts::ARCH
+            ),
+            format!("{}  {running}", tr("Mouse hook", "鼠标钩子")),
+            format!("{}  {enabled}", tr("Button mapping", "按键映射")),
+            format!(
+                "{}  {}",
+                tr("Input failures", "输入失败次数"),
+                status.failures
+            ),
+            format!(
+                "{}  {}",
+                tr("Accessible M750 L interfaces", "可访问的 M750 L 接口数"),
+                hid::accessible()
+            ),
+            format!("HID++  {connection}  ({}/{})", d.input, d.output),
+            format!("{}  {source}", tr("DPI source", "DPI 来源")),
+            format!("{}  {range}", tr("DPI range", "DPI 范围")),
+            format!("{}  {current}", tr("Current DPI", "当前 DPI")),
+            d.label(),
+            format!(
+                "\n{}  {}",
+                tr("Configuration", "配置文件"),
+                config.display()
+            ),
+            format!("{}  {}", tr("Log", "日志文件"), log.display()),
+            tr(
+                "\nWindows may block shortcuts to elevated applications.",
+                "\nWindows 可能阻止向以管理员身份运行的应用发送快捷键。",
+            )
+            .into(),
+        ]
+        .join("\n");
+    }
     format!(
         "version={VERSION}-preview\nos=Windows\narchitecture={}\n\
          config={}\nlog={}\nmouse-backend={backend}\nmappings-enabled={}\n\
@@ -122,8 +210,23 @@ pub fn diagnose() -> String {
         d.connected,
         d.input,
         d.output,
-        d.message
+        d.label()
     )
+}
+#[derive(Clone, Copy, PartialEq)]
+enum Activity {
+    Idle,
+    Checking,
+    Downloading,
+}
+impl Activity {
+    fn label(self) -> &'static str {
+        match self {
+            Self::Idle => check_label(),
+            Self::Checking => tr("Checking...", "正在检查…"),
+            Self::Downloading => tr("Downloading...", "正在下载…"),
+        }
+    }
 }
 enum Reply {
     Checked(bool, Result<Option<Update>>),
@@ -144,7 +247,7 @@ struct App {
     registered: bool,
     tx: Sender<Reply>,
     rx: Receiver<Reply>,
-    busy: bool,
+    activity: Activity,
     check_at: Instant,
     poll_at: Instant,
     status_at: Instant,
@@ -164,12 +267,17 @@ impl App {
             message(
                 null_mut(),
                 &format!(
-                    "Could not read config.json. Using defaults until you save or fix it.\n{e}"
+                    "{}\n{e}",
+                    tr(
+                        "Could not read config.json. Using defaults until you save or fix it.",
+                        "无法读取 config.json。暂时使用默认设置，请修复配置文件或重新保存设置。"
+                    )
                 ),
                 MB_ICONWARNING,
             );
             Config::default()
         });
+        config.language.activate();
         input::configure(&config, false);
         let hook = input::Hook::install();
         if !hook.running() {
@@ -205,7 +313,7 @@ impl App {
             registered: false,
             tx,
             rx,
-            busy: false,
+            activity: Activity::Idle,
             check_at: now + Duration::from_secs(15),
             poll_at: now,
             status_at: now,
@@ -214,11 +322,64 @@ impl App {
     fn register(&mut self) {
         self.registered = unsafe { Shell_NotifyIconW(NIM_ADD, &self.tray) != 0 };
     }
+    fn localize(&self, w: HWND, language: Language) {
+        language.activate();
+        unsafe {
+            SetWindowTextW(
+                w,
+                wide(tr("MouseBridge settings", "MouseBridge 设置")).as_ptr(),
+            );
+            SendDlgItemMessageW(w, LANGUAGE, CB_RESETCONTENT, 0, 0);
+            for label in [tr("System default", "跟随系统"), "简体中文", "English"] {
+                SendDlgItemMessageW(w, LANGUAGE, CB_ADDSTRING, 0, wide(label).as_ptr() as isize);
+            }
+            let index = Language::OPTIONS
+                .iter()
+                .position(|&l| l == language)
+                .unwrap_or(0);
+            SendDlgItemMessageW(w, LANGUAGE, CB_SETCURSEL, index, 0);
+        }
+        for (id, label) in [
+            (140, tr("Mouse buttons", "鼠标按键")),
+            (141, tr("Middle button", "中键")),
+            (142, tr("Back", "后退键")),
+            (143, tr("Forward", "前进键")),
+            (
+                144,
+                tr(
+                    "Try ctrl+r or alt+left. Leave blank for default, or type none to disable.",
+                    "可填 ctrl+r 或 alt+left。留空保留原功能，输入 none 禁用。",
+                ),
+            ),
+            (145, tr("Scrolling and sensitivity", "滚动与灵敏度")),
+            (120, tr("Reverse vertical scroll", "反转垂直滚动")),
+            (121, tr("Reverse horizontal scroll", "反转水平滚动")),
+            (146, tr("Lines per notch", "每格滚动行数")),
+            (147, tr("Hardware DPI", "硬件 DPI")),
+            (
+                122,
+                tr("Check GitHub for updates daily", "每天在 GitHub 检查更新"),
+            ),
+            (148, tr("Language", "界面语言")),
+            (CHECK, self.activity.label()),
+            (DIAGNOSTICS, diagnostics_label()),
+            (EXIT, exit_label()),
+            (IDOK, tr("Save and apply", "保存并应用")),
+        ] {
+            text(w, id, label);
+        }
+        text(w, 101, &self.status.label());
+        self.labels(w);
+        self.mapping_label(w);
+    }
     fn init(&mut self, w: HWND) -> Result<()> {
         unsafe {
             self.tray.hWnd = w;
             self.tray.hIcon = LoadIconW(GetModuleHandleW(null()), 1usize as _);
-            ensure!(!self.tray.hIcon.is_null(), "Missing application icon");
+            ensure!(
+                !self.tray.hIcon.is_null(),
+                tr("Missing application icon", "找不到应用图标")
+            );
             for size in [ICON_BIG, ICON_SMALL] {
                 SendMessageW(w, WM_SETICON, size as usize, self.tray.hIcon as isize);
             }
@@ -229,13 +390,20 @@ impl App {
             for id in 110..=112 {
                 SendDlgItemMessageW(w, id, EM_SETLIMITTEXT, 128, 0);
             }
-            ensure!(SetTimer(w, 1, 200, None) != 0, "Cannot start window timer");
+            ensure!(
+                SetTimer(w, 1, 200, None) != 0,
+                tr("Cannot start window timer", "无法启动窗口计时器")
+            );
         }
         self.fill(w);
         text(
             w,
             103,
-            &format!("Windows {VERSION} preview. Close to keep running. Use Exit to stop."),
+            &if chinese() {
+                format!("Windows {VERSION} 预览版。关闭窗口后仍在托盘运行，点击“退出”可停止。")
+            } else {
+                format!("Windows {VERSION} preview. Close to keep running. Use Exit to stop.")
+            },
         );
         self.snapshot();
         show(w);
@@ -281,7 +449,7 @@ impl App {
             w,
             132,
             &if lines == 0 {
-                "Default".into()
+                tr("Default", "系统默认").into()
             } else {
                 lines.to_string()
             },
@@ -293,14 +461,22 @@ impl App {
             w,
             102,
             if !self.hook.running() {
-                "Mouse mapping unavailable"
+                tr("Mouse mapping unavailable", "鼠标映射不可用")
             } else if self.paused {
-                "Mappings paused"
+                tr("Mappings paused", "鼠标映射已暂停")
             } else {
-                "Mouse mapping active"
+                tr("Mouse mapping active", "鼠标映射已启用")
             },
         );
-        text(w, PAUSE, if self.paused { "Resume" } else { "Pause" });
+        text(
+            w,
+            PAUSE,
+            if self.paused {
+                tr("Resume", "恢复")
+            } else {
+                tr("Pause", "暂停")
+            },
+        );
     }
     fn fill(&self, w: HWND) {
         let c = &self.config;
@@ -322,8 +498,7 @@ impl App {
         }
         position(w, 130, c.scroll_lines);
         position(w, 131, self.percent(c.dpi));
-        self.labels(w);
-        self.mapping_label(w);
+        self.localize(w, c.language);
     }
     fn apply(&mut self, w: HWND, c: Config) {
         if self.config.dpi != c.dpi {
@@ -339,6 +514,7 @@ impl App {
     fn save(&mut self, w: HWND) -> Result<()> {
         let checked = |id| unsafe { IsDlgButtonChecked(w, id) == BST_CHECKED };
         let mut c = Config {
+            language: selected_language(w),
             middle_action: edit(w, 110),
             back_action: edit(w, 111),
             forward_action: edit(w, 112),
@@ -352,23 +528,27 @@ impl App {
         c.save(&dir().join("config.json"))?;
         self.mtime = modified();
         self.apply(w, c);
-        text(w, 103, "Settings saved and applied.");
+        text(
+            w,
+            103,
+            tr("Settings saved and applied.", "设置已保存并应用。"),
+        );
         Ok(())
     }
     fn check(&mut self, w: HWND, manual: bool) {
-        if self.busy {
+        if self.activity != Activity::Idle {
             return;
         }
-        self.busy = true;
-        text(w, CHECK, "Checking...");
+        self.activity = Activity::Checking;
+        text(w, CHECK, self.activity.label());
         let tx = self.tx.clone();
         thread::spawn(move || {
             let _ = tx.send(Reply::Checked(manual, install::check_feed()));
         });
     }
     fn reply(&mut self, w: HWND, reply: Reply) -> Result<bool> {
-        self.busy = false;
-        text(w, CHECK, "Check for updates...");
+        self.activity = Activity::Idle;
+        text(w, CHECK, self.activity.label());
         match reply {
             Reply::Checked(manual, result) => {
                 if !manual && !self.config.automatic_updates {
@@ -376,17 +556,25 @@ impl App {
                 }
                 let Some(update) = result? else {
                     if manual {
-                        message(w, "MouseBridge is up to date.", MB_ICONINFORMATION);
+                        message(
+                            w,
+                            tr("MouseBridge is up to date.", "MouseBridge 已是最新版本。"),
+                            MB_ICONINFORMATION,
+                        );
                     }
                     return Ok(false);
                 };
-                let prompt = format!(
-                    "MouseBridge {} is available. Download, install and restart now?\nUnsaved edits will be lost.",
-                    update.version
-                );
+                let prompt = if chinese() {
+                    format!(
+                        "发现新版本 MouseBridge {}。现在下载安装并重启吗？\n未保存的修改将丢失。",
+                        update.version
+                    )
+                } else {
+                    format!("MouseBridge {} is available. Download, install and restart now?\nUnsaved edits will be lost.",update.version)
+                };
                 if message(w, &prompt, MB_YESNO | MB_DEFBUTTON2 | MB_ICONINFORMATION) == IDYES {
-                    self.busy = true;
-                    text(w, CHECK, "Downloading...");
+                    self.activity = Activity::Downloading;
+                    text(w, CHECK, self.activity.label());
                     let tx = self.tx.clone();
                     thread::spawn(move || {
                         let bytes = install::download(&update);
@@ -410,7 +598,7 @@ impl App {
             let selected = self.dpi(slider(w, 131));
             let changed = self.status.values != s.values;
             self.status = s;
-            text(w, 101, &self.status.message);
+            text(w, 101, &self.status.label());
             if changed {
                 position(w, 131, self.percent(selected));
                 self.labels(w);
@@ -426,7 +614,11 @@ impl App {
                 Err(e) => {
                     log(&format!("Update failed: {e}"));
                     if !silent {
-                        message(w, &e.to_string(), MB_ICONERROR);
+                        message(
+                            w,
+                            &format!("{}\n{e}", tr("Update failed.", "更新失败。")),
+                            MB_ICONERROR,
+                        );
                     }
                 }
                 _ => {}
@@ -441,14 +633,17 @@ impl App {
                 match Config::read(&dir().join("config.json")) {
                     Ok(c) => {
                         self.apply(w, c);
-                        text(w, 103, "Configuration reloaded.");
+                        text(w, 103, tr("Configuration reloaded.", "配置已重新加载。"));
                     }
                     Err(e) => {
                         log(&format!("Invalid config: {e}"));
                         text(
                             w,
                             103,
-                            "Could not load config.json. Keeping previous settings.",
+                            tr(
+                                "Could not load config.json. Keeping previous settings.",
+                                "无法加载 config.json，已保留原有设置。",
+                            ),
                         );
                     }
                 }
@@ -461,7 +656,7 @@ impl App {
                 self.register()
             }
         }
-        if !self.busy && now >= self.check_at {
+        if self.activity == Activity::Idle && now >= self.check_at {
             self.check_at = now + Duration::from_secs(900);
             if self.config.automatic_updates && install::scheduled() {
                 self.check(w, false);
@@ -480,18 +675,18 @@ impl App {
             let menu = CreatePopupMenu();
             let mut pt = POINT::default();
             for (id, label) in [
-                (OPEN, "Open settings"),
+                (OPEN, tr("Open settings", "打开设置")),
                 (
                     PAUSE,
                     if self.paused {
-                        "Resume mappings"
+                        tr("Resume mappings", "恢复映射")
                     } else {
-                        "Pause mappings"
+                        tr("Pause mappings", "暂停映射")
                     },
                 ),
-                (DIAGNOSTICS, "Diagnostics"),
-                (CHECK, "Check for updates..."),
-                (EXIT, "Exit"),
+                (DIAGNOSTICS, diagnostics_label()),
+                (CHECK, self.activity.label()),
+                (EXIT, exit_label()),
             ] {
                 AppendMenuW(menu, MF_STRING, id as usize, wide(label).as_ptr());
             }
@@ -525,9 +720,20 @@ impl App {
                 ShowWindow(w, SW_HIDE);
             },
             WM_COMMAND => match (wp & 65535) as i32 {
+                LANGUAGE if (wp >> 16) as u32 == CBN_SELCHANGE => {
+                    self.localize(w, selected_language(w));
+                    text(
+                        w,
+                        103,
+                        tr(
+                            "Save and apply to remember this language.",
+                            "点击“保存并应用”记住所选语言。",
+                        ),
+                    );
+                }
                 IDOK => {
                     if let Err(e) = self.save(w) {
-                        text(w, 103, &format!("Cannot save: {e}"));
+                        text(w, 103, &format!("{} {e}", tr("Cannot save:", "无法保存：")));
                     }
                 }
                 IDCANCEL => unsafe {
@@ -543,7 +749,7 @@ impl App {
                     self.snapshot();
                 }
                 DIAGNOSTICS => {
-                    message(w, &diagnose(), MB_ICONINFORMATION);
+                    message(w, &diagnose(true), MB_ICONINFORMATION);
                 }
                 _ => return 0,
             },
@@ -586,7 +792,10 @@ pub fn run(updated: Option<&str>) -> Result<()> {
         request.set();
         ensure!(
             ack.wait(5000),
-            "MouseBridge is already running but did not respond."
+            tr(
+                "MouseBridge is already running but did not respond.",
+                "MouseBridge 已经在运行，但没有响应。"
+            )
         );
         return Ok(());
     }

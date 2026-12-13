@@ -22,6 +22,7 @@
     "reverseVerticalScroll": { "type": "boolean" },
     "reverseHorizontalScroll": { "type": "boolean" },
     "scrollLines": { "type": "integer", "minimum": 0, "maximum": 20 },
+    "language": { "type": "string", "enum": ["system", "zh-CN", "en"], "default": "system" },
     "automaticUpdates": { "type": "boolean", "default": true },
     "dpi": { "type": "integer", "minimum": 400, "maximum": 4000 }
   },

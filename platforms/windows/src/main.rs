@@ -8,6 +8,7 @@ mod hid;
 mod input;
 #[cfg(windows)]
 mod install;
+mod language;
 mod protocol;
 #[cfg(windows)]
 mod ui;
@@ -53,6 +54,7 @@ const HELP: &str = "MouseBridge config path|get
 MouseBridge config set middle|back|forward <shortcut|none>
 MouseBridge config set reverse-vertical|reverse-horizontal|automatic-updates <true|false>
 MouseBridge config set scroll-lines <0-20>
+MouseBridge config set language system|zh-CN|en
 MouseBridge config set dpi <400-4000>
 MouseBridge diagnose
 MouseBridge --self-test";
@@ -66,7 +68,7 @@ fn run(args: &[&str]) -> Result<i32> {
         #[cfg(windows)]
         ["--apply-update", id, pid] => install::apply(id, pid.parse()?)?,
         #[cfg(windows)]
-        ["diagnose"] => println!("{}", ui::diagnose()),
+        ["diagnose"] => println!("{}", ui::diagnose(false)),
         ["config", "path"] => println!("{}", path.display()),
         ["config", "get"] => println!("{}", serde_json::to_string_pretty(&Config::load(&path)?)?),
         ["config", "set", key, value] => {
@@ -109,6 +111,14 @@ fn main() {
             }
         }
     }
+    #[cfg(windows)]
+    {
+        // Use the saved preference for startup errors and the detached updater too.
+        Config::read(&config::dir().join("config.json"))
+            .map(|c| c.language)
+            .unwrap_or_default()
+            .activate();
+    }
     let code = run(&args).unwrap_or_else(|e| {
         #[cfg(windows)]
         if gui {
@@ -116,7 +126,12 @@ fn main() {
             ui::message(
                 std::ptr::null_mut(),
                 &format!(
-                    "MouseBridge could not start.\n{e:#}\n\n{}",
+                    "{}\n{e:#}\n\n{}",
+                    if matches!(args.first(), Some(&"--apply-update")) {
+                        language::tr("Could not install the update.", "无法安装更新。")
+                    } else {
+                        language::tr("MouseBridge could not start.", "无法启动 MouseBridge。")
+                    },
                     config::dir().join("MouseBridge.log").display()
                 ),
                 windows_sys::Win32::UI::WindowsAndMessaging::MB_ICONERROR,
