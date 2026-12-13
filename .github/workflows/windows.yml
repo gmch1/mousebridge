@@ -2,7 +2,7 @@ name: windows
 
 on:
   push:
-    branches: [main, windows, feat/windows-rust]
+    branches: [main, windows, feat/windows-rust, feat/windows-start-at-login]
     tags: ["windows-v*"]
     paths:
       - "platforms/windows/**"
@@ -52,7 +52,7 @@ jobs:
           $exe = Get-Item target/release/MouseBridge.exe
           if ($exe.VersionInfo.FileVersion -ne "$env:VERSION.0") { throw "Unexpected version $($exe.VersionInfo.FileVersion)" }
           python scripts/package.py $env:VERSION
-      - name: Check English and Chinese UI, saved language, tray and second launch
+      - name: Check bilingual UI, start at sign-in, tray and manual launch
         run: python scripts/test_startup.py "out/package/MouseBridge-v$env:VERSION-win-x64.zip"
       - uses: actions/upload-artifact@v4
         if: always()
