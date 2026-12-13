@@ -11,7 +11,15 @@ MouseBridge 是一个采用 GPL-3.0-or-later 的轻量原生 macOS 输入工具�
 
 [下载最新版本](https://github.com/gmch1/mousebridge-releases/releases)
 
-## 设置界面
+## Windows 预览版
+
+[下载 Windows x64 预览版](https://github.com/gmch1/mousebridge-releases/releases/tag/windows-v0.1.1) · [安装说明和源码](platforms/windows/README.md)
+
+支持 Windows 10 22H2 和 Windows 11，需要安装 .NET 8 桌面运行时（x64）。
+托盘应用提供鼠标按键映射、滚轮设置、硬件 DPI 调节和签名更新。M750 L 的蓝牙输入与
+DPI 仍待 Windows 实机验证。下文的触控板功能仅适用于 macOS。
+
+## macOS 设置界面
 
 <p align="center">
   <img src="docs/images/settings-mouse.png" alt="MouseBridge 交互式鼠标示意图与按键映射" width="640">

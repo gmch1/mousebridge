@@ -78,3 +78,9 @@ work under GPL-3.0-or-later; the complete GPL-3.0 text is included as the root
 
 TapBind 与 MiddleClick 使用 GPL-3.0。MouseBridge 将组合项目按 GPL-3.0-or-later
 分发；完整 GPL-3.0 文本位于仓库根目录 `LICENSE`，并会打入应用资源。
+
+## Bouncy Castle for .NET (Windows only)
+
+The Windows application uses BouncyCastle.Cryptography 2.7.0 for Ed25519
+signature verification. [Source](https://github.com/bcgit/bc-csharp/tree/release/v2.7)
+and [MIT license](LICENSES/BouncyCastle.md).
