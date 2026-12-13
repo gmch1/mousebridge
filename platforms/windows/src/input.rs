@@ -27,7 +27,9 @@ struct Mapping {
     paused: bool,
     system_lines: i32,
 }
-thread_local! {static MAP:RefCell<Mapping>=RefCell::new(Mapping::default());}
+thread_local! {
+    static MAP: RefCell<Mapping> = RefCell::new(Mapping::default());
+}
 pub fn configure(c: &Config, paused: bool) {
     let mut config = c.clone();
     let actions = config.normalize().unwrap_or_default();
@@ -198,5 +200,31 @@ impl Drop for Hook {
                 UnhookWindowsHookEx(self.0);
             }
         }
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn suppressed_button_stays_paired_across_pause() {
+        let mut map = Mapping::default();
+        map.actions[1] = Action::Block;
+        assert!(!map.handle(WM_MBUTTONDOWN, 0));
+        assert!(map.handle(WM_XBUTTONDOWN, 1 << 16));
+        assert!(!map.handle(WM_XBUTTONUP, 2 << 16));
+        map.paused = true;
+        assert!(map.handle(WM_XBUTTONUP, 1 << 16));
+        assert!(!map.handle(WM_XBUTTONDOWN, 1 << 16));
+        assert!(!map.handle(WM_XBUTTONUP, 1 << 16));
+    }
+
+    #[test]
+    fn extended_key_release_preserves_marker() {
+        let event = keyboard(37, true);
+        let key = unsafe { event.Anonymous.ki };
+        assert_eq!(key.dwFlags, KEYEVENTF_KEYUP | KEYEVENTF_EXTENDEDKEY);
+        assert_eq!(key.dwExtraInfo, MARK);
     }
 }

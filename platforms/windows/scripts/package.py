@@ -1,5 +1,5 @@
 # SPDX-License-Identifier: GPL-3.0-or-later
-"""Package the native binary once, plus an identical copy for the former portable feed."""
+"""Package the native Windows executable, license texts and checksum."""
 import hashlib
 import json
 from pathlib import Path
@@ -34,22 +34,21 @@ def build():
     notices = licenses()
     out = APP / "out/package"
     out.mkdir(exist_ok=True, parents=True)
-    for flavor in ("", "-portable"):
-        name = f"MouseBridge-v{version}{flavor}-win-x64"
-        asset = out / (name + ".zip")
-        with zipfile.ZipFile(asset, "w", zipfile.ZIP_DEFLATED, compresslevel=9) as package:
-            package.write(exe, name + "/MouseBridge.exe")
-            package.write(APP / "README.md", name + "/README.md")
-            package.writestr(name + "/BUILD-INFO.txt",
-                             f"MouseBridge for Windows {version}-preview\nSource commit: {commit}\nRust win-x64\n")
-            package.writestr(name + "/Legal/Rust-dependencies.txt", notices)
-            for path in ("LICENSE", "COPYRIGHT", "THIRD_PARTY_NOTICES.md", "SOURCE.md", "LICENSES/GPL-2.0.txt"):
-                package.write(ROOT / path, name + "/Legal/" + path)
-        digest = hashlib.sha256(asset.read_bytes()).hexdigest()
-        asset.with_suffix(".zip.sha256").write_text(f"{digest}  {asset.name}\n", encoding="ascii")
-        print(f"{asset.name}: EXE {exe.stat().st_size} bytes, ZIP {asset.stat().st_size} bytes")
-        if asset.stat().st_size > 5 * 1024 * 1024:
-            raise ValueError("Windows ZIP exceeds the 5 MiB size budget")
+    name = f"MouseBridge-v{version}-win-x64"
+    asset = out / (name + ".zip")
+    with zipfile.ZipFile(asset, "w", zipfile.ZIP_DEFLATED, compresslevel=9) as package:
+        package.write(exe, name + "/MouseBridge.exe")
+        package.write(APP / "README.md", name + "/README.md")
+        package.writestr(name + "/BUILD-INFO.txt",
+                         f"MouseBridge for Windows {version}-preview\nSource commit: {commit}\nRust win-x64\n")
+        package.writestr(name + "/Legal/Rust-dependencies.txt", notices)
+        for path in ("LICENSE", "COPYRIGHT", "THIRD_PARTY_NOTICES.md", "SOURCE.md", "LICENSES/GPL-2.0.txt"):
+            package.write(ROOT / path, name + "/Legal/" + path)
+    digest = hashlib.sha256(asset.read_bytes()).hexdigest()
+    asset.with_suffix(".zip.sha256").write_text(f"{digest}  {asset.name}\n", encoding="ascii")
+    print(f"{asset.name}: EXE {exe.stat().st_size} bytes, ZIP {asset.stat().st_size} bytes")
+    if asset.stat().st_size > 5 * 1024 * 1024:
+        raise ValueError("Windows ZIP exceeds the 5 MiB size budget")
 
 
 if __name__ == "__main__":

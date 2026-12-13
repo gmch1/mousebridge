@@ -151,12 +151,7 @@ impl Device {
         self.query(f, 3, &[0, (new >> 8) as u8, new as u8])?;
         self.read(f)
     }
-    fn run(
-        &self,
-        target: &mut i32,
-        rx: &Receiver<Option<i32>>,
-        tx: &Sender<Status>,
-    ) -> Result<bool> {
+    fn run(&self, target: &mut i32, rx: &Receiver<Option<i32>>, tx: &Sender<Status>) -> Result<()> {
         let feature = self.query(0, 0, &[0x22, 1, 0])?[0];
         ensure!(feature != 0, "No adjustable DPI feature");
         let mut values = pages(|page| self.query(feature, 1, &[0, 0, page])).unwrap_or_default();
@@ -174,44 +169,52 @@ impl Device {
             output: self.caps.OutputReportByteLength,
             ..Default::default()
         };
+        // One owner serializes discovery, changes and restoration. Restore
+        // even after a failed readback if the interface is still responsive.
         let mut changed = false;
-        loop {
-            let desired = nearest(&status.values, *target);
-            if status.current != Some(desired) {
-                changed = true;
-                status.current = Some(self.apply(feature, desired)?);
-            }
-            status.message = if status.current == Some(desired) {
-                format!(
-                    "M750 L connected  |  {desired} DPI{}",
-                    if fallback { " (fallback range)" } else { "" }
-                )
-            } else {
-                format!(
-                    "Requested {desired} DPI, device returned {:?}",
-                    status.current
-                )
-            };
-            let _ = tx.send(status.clone());
-            match rx.recv_timeout(Duration::from_secs(5)) {
-                Ok(Some(v)) => *target = v,
-                Err(RecvTimeoutError::Timeout) => {
-                    // Check connectivity without resetting a device setting on every tick.
-                    let actual = self.read(feature)?;
-                    if status.current == Some(actual) {
-                        continue;
-                    }
-                    status.current = Some(actual);
+        let result = (|| -> Result<()> {
+            loop {
+                while let Ok(request) = rx.try_recv() {
+                    let Some(latest) = request else { return Ok(()) };
+                    *target = latest;
                 }
-                _ => {
-                    if changed {
-                        let ok = self.apply(feature, original).ok() == Some(original);
-                        log(&format!("Restore original DPI verified={ok}"));
+                let desired = nearest(&status.values, *target);
+                if status.current != Some(desired) {
+                    changed = true;
+                    status.current = Some(self.apply(feature, desired)?);
+                }
+                let actual = status.current.expect("read on connect");
+                status.message = if actual == desired {
+                    let source = if fallback { " (fallback range)" } else { "" };
+                    format!("M750 L connected  |  {desired} DPI{source}")
+                } else {
+                    format!("Requested {desired} DPI, device returned {actual}")
+                };
+                let _ = tx.send(status.clone());
+                loop {
+                    match rx.recv_timeout(Duration::from_secs(5)) {
+                        Ok(Some(v)) => {
+                            *target = v;
+                            break;
+                        }
+                        Err(RecvTimeoutError::Timeout) => {
+                            let actual = self.read(feature)?;
+                            if status.current != Some(actual) {
+                                status.current = Some(actual);
+                                status.message = format!("M750 L connected  |  {actual} DPI");
+                                let _ = tx.send(status.clone());
+                            }
+                        }
+                        _ => return Ok(()),
                     }
-                    return Ok(true);
                 }
             }
+        })();
+        if changed {
+            let ok = self.apply(feature, original).ok() == Some(original);
+            log(&format!("Restore original DPI verified={ok}"));
         }
+        result
     }
 }
 pub struct Worker {
@@ -231,7 +234,7 @@ impl Worker {
                     Ok(list) => {
                         for dev in list {
                             match dev.run(&mut target, &rx, &tx) {
-                                Ok(_) => break 'outer,
+                                Ok(()) => break 'outer,
                                 Err(e) => note = format!("M750 L: {e}"),
                             }
                         }

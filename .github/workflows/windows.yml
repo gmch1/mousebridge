@@ -54,21 +54,25 @@ jobs:
           python scripts/package.py $env:VERSION
       - name: Check actual startup, tray lifecycle and second launch
         run: python scripts/test_startup.py "out/package/MouseBridge-v$env:VERSION-win-x64.zip"
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: Windows-settings
+          path: platforms/windows/out/settings.png
+          if-no-files-found: ignore
       - name: Exercise signed upgrade with a disposable key
         run: |
           python -m pip install "cryptography>=42"
           python scripts/test_update.py "out/package/MouseBridge-v$env:VERSION-win-x64.zip" $env:VERSION
-      - name: Sign release feeds and archive corresponding source
+      - name: Sign the release feed and archive corresponding source
         if: startsWith(github.ref, 'refs/tags/windows-v')
         working-directory: .
         env:
           SPARKLE_PRIVATE_KEY: ${{ secrets.SPARKLE_PRIVATE_KEY }}
         run: |
           $dir = "platforms/windows/out/package"
-          foreach ($flavor in @("", "-portable")) {
-            python platforms/windows/scripts/sign_update.py "$dir/MouseBridge-v$env:VERSION$flavor-win-x64.zip" $env:VERSION
-            if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
-          }
+          python platforms/windows/scripts/sign_update.py "$dir/MouseBridge-v$env:VERSION-win-x64.zip" $env:VERSION
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
           git archive --format=zip -o "$dir/MouseBridge-v$env:VERSION-win-source.zip" HEAD platforms/windows shared .github/workflows/windows.yml LICENSE LICENSES COPYRIGHT THIRD_PARTY_NOTICES.md SOURCE.md
       - uses: actions/upload-artifact@v4
         with:

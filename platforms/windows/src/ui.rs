@@ -92,9 +92,38 @@ pub fn diagnose() -> String {
         (Some(a), Some(b)) => format!("{a}-{b} ({})", d.values.len()),
         _ => "unavailable".into(),
     };
-    format!("version={VERSION}-preview\nos=Windows\narchitecture={}\nconfig={}\nlog={}\nmouse-backend={}\nmappings-enabled={}\nsendinput-failures={}\nm750-accessible-interfaces={}\nhidpp-connected={}\nhidpp-report-lengths={}/{}\ndpi-source={}\ndpi-range={range}\ndpi-current={}\n{}\n\nWindows may block shortcuts to elevated applications.",
- std::env::consts::ARCH,dir().join("config.json").display(),dir().join("MouseBridge.log").display(),
- if status.hook{"running"}else{"not-running"},status.enabled,status.failures,hid::accessible(),d.connected,d.input,d.output,if !d.connected{"unavailable"}else if d.fallback{"compatibility-fallback"}else{"device"},d.current.map_or_else(||"unavailable".into(),|v|v.to_string()),d.message)
+    let backend = if status.hook {
+        "running"
+    } else {
+        "not-running"
+    };
+    let source = match (d.connected, d.fallback) {
+        (false, _) => "unavailable",
+        (_, true) => "compatibility-fallback",
+        _ => "device",
+    };
+    let current = d
+        .current
+        .map_or_else(|| "unavailable".into(), |v| v.to_string());
+    let config = dir().join("config.json");
+    let log = dir().join("MouseBridge.log");
+    format!(
+        "version={VERSION}-preview\nos=Windows\narchitecture={}\n\
+         config={}\nlog={}\nmouse-backend={backend}\nmappings-enabled={}\n\
+         sendinput-failures={}\nm750-accessible-interfaces={}\nhidpp-connected={}\n\
+         hidpp-report-lengths={}/{}\ndpi-source={source}\ndpi-range={range}\n\
+         dpi-current={current}\n{}\n\nWindows may block shortcuts to elevated applications.",
+        std::env::consts::ARCH,
+        config.display(),
+        log.display(),
+        status.enabled,
+        status.failures,
+        hid::accessible(),
+        d.connected,
+        d.input,
+        d.output,
+        d.message
+    )
 }
 enum Reply {
     Checked(bool, Result<Option<Update>>),
@@ -120,7 +149,9 @@ struct App {
     poll_at: Instant,
     status_at: Instant,
 }
-thread_local! {static STATE:RefCell<Option<App>>=const { RefCell::new(None) };}
+thread_local! {
+    static STATE: RefCell<Option<App>> = const { RefCell::new(None) };
+}
 fn modified() -> Option<SystemTime> {
     fs::metadata(dir().join("config.json"))
         .and_then(|m| m.modified())
@@ -349,11 +380,19 @@ impl App {
                     }
                     return Ok(false);
                 };
-                if message(w,&format!("MouseBridge {} is available. Download, install and restart now?\nUnsaved edits will be lost.",update.version),MB_YESNO|MB_DEFBUTTON2|MB_ICONINFORMATION)==IDYES{
- self.busy=true;text(w,CHECK,"Downloading...");
- let tx=self.tx.clone();
- thread::spawn(move||{let bytes=install::download(&update);let _=tx.send(Reply::Downloaded(update,bytes));});
- }
+                let prompt = format!(
+                    "MouseBridge {} is available. Download, install and restart now?\nUnsaved edits will be lost.",
+                    update.version
+                );
+                if message(w, &prompt, MB_YESNO | MB_DEFBUTTON2 | MB_ICONINFORMATION) == IDYES {
+                    self.busy = true;
+                    text(w, CHECK, "Downloading...");
+                    let tx = self.tx.clone();
+                    thread::spawn(move || {
+                        let bytes = install::download(&update);
+                        let _ = tx.send(Reply::Downloaded(update, bytes));
+                    });
+                }
             }
             Reply::Downloaded(item, data) => {
                 install::stage(&item, &data?)?;
