@@ -8,6 +8,7 @@ internal sealed class MouseBridgeContext : ApplicationContext
     private readonly UpdateChecker _updates;
     private readonly SettingsForm _settings;
     private readonly NotifyIcon _tray;
+    private readonly Icon _icon = CreateMouseIcon();
     private readonly ToolStripMenuItem _toggle;
     private readonly ToolStripMenuItem _inputStatus;
     private readonly ToolStripMenuItem _deviceStatus;
@@ -19,10 +20,10 @@ internal sealed class MouseBridgeContext : ApplicationContext
     private bool _mappingsEnabled = true;
     private bool _exiting;
 
-    public MouseBridgeContext(EventWaitHandle showSettingsEvent)
+    public MouseBridgeContext(EventWaitHandle showSettingsEvent, EventWaitHandle shown)
     {
         _showSettingsEvent = showSettingsEvent;
-        _settings = new SettingsForm(_config);
+        _settings = new SettingsForm(_config) { Icon = _icon, ShowInTaskbar = true };
         _ = _settings.Handle;
         _hook = new MouseHook(() => _config.Current, () => _mappingsEnabled);
         _hidpp = new HidppController(() => _config.Current.Dpi);
@@ -34,11 +35,14 @@ internal sealed class MouseBridgeContext : ApplicationContext
         _tray = new NotifyIcon
         {
             Text = Strings.ProductName,
-            Icon = SystemIcons.Application,
+            Icon = _icon,
             Visible = true,
             ContextMenuStrip = menu,
         };
-        _tray.DoubleClick += (_, _) => ShowSettings();
+        _tray.MouseClick += (_, args) =>
+        {
+            if (args.Button == MouseButtons.Left) ShowSettings();
+        };
 
         _config.Changed += ConfigChanged;
         _config.StartWatching();
@@ -51,8 +55,14 @@ internal sealed class MouseBridgeContext : ApplicationContext
         _runtimeStatusTimer.Start();
         WriteRuntimeStatus();
         _showRequest = ThreadPool.RegisterWaitForSingleObject(_showSettingsEvent,
-            (_, _) => SafeBeginInvoke(ShowSettings), null, Timeout.Infinite, executeOnlyOnce: false);
+            (_, _) => SafeBeginInvoke(() =>
+            {
+                if (_exiting) return;
+                ShowSettings();
+                shown.Set();
+            }), null, Timeout.Infinite, executeOnlyOnce: false);
         ShowSettings();
+        DiagnosticLog.Shared.Write($"settings visible={_settings.Visible} tray requested={_tray.Visible}");
     }
 
     private ContextMenuStrip BuildMenu()
@@ -101,10 +111,31 @@ internal sealed class MouseBridgeContext : ApplicationContext
         WriteRuntimeStatus();
     }
 
+    private static Icon CreateMouseIcon()
+    {
+        using Bitmap bitmap = new(32, 32);
+        using (Graphics g = Graphics.FromImage(bitmap))
+        {
+            g.SmoothingMode = System.Drawing.Drawing2D.SmoothingMode.AntiAlias;
+            using SolidBrush blue = new(Color.FromArgb(0, 98, 190));
+            g.FillEllipse(blue, 0, 0, 32, 32);
+            g.FillEllipse(Brushes.White, 8, 4, 16, 16);
+            g.FillEllipse(Brushes.White, 8, 12, 16, 16);
+            g.FillRectangle(Brushes.White, 8, 12, 16, 8);
+            g.FillRectangle(blue, 14, 8, 4, 7);
+        }
+        nint handle = bitmap.GetHicon();
+        try { return (Icon)Icon.FromHandle(handle).Clone(); }
+        finally { _ = NativeMethods.DestroyIcon(handle); }
+    }
+
     private void ShowSettings()
     {
         if (_settings.WindowState == FormWindowState.Minimized) _settings.WindowState = FormWindowState.Normal;
         _settings.Show();
+        if (!Screen.AllScreens.Any(screen => screen.WorkingArea.IntersectsWith(_settings.Bounds)))
+            _settings.Location = Screen.FromPoint(Cursor.Position).WorkingArea.Location;
+        _settings.BringToFront();
         _settings.Activate();
     }
 
@@ -170,6 +201,7 @@ internal sealed class MouseBridgeContext : ApplicationContext
         _tray.Dispose();
         RuntimeStatusStore.Delete();
         _settings.CloseForExit();
+        _icon.Dispose();
         ExitThread();
     }
 

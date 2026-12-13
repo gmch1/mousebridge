@@ -17,7 +17,7 @@ import threading
 import time
 import zipfile
 
-from sign_update import Ed25519PrivateKey, manifest
+from sign_update import Ed25519PrivateKey, flavor, manifest
 
 
 def run(*args):
@@ -51,7 +51,8 @@ def exercise(folder, archive, version, url):
     public = base64.b64encode(key.public_key().public_bytes_raw()).decode()
     feed = folder / "web" / "windows-appcast"
     feed.mkdir()
-    (feed / "windows.json").write_text(manifest(archive, version, key), encoding="ascii")
+    variant = flavor(archive)
+    (feed / f"windows{variant}.json").write_text(manifest(archive, version, key), encoding="ascii")
     package = folder / "web" / f"windows-v{version}"
     package.mkdir()
     shutil.copyfile(archive, package / archive.name)
@@ -67,7 +68,7 @@ def exercise(folder, archive, version, url):
     update.write_text(text, encoding="utf-8")
     install = folder / "Test installation"
     subprocess.run(["dotnet", "publish", project / "MouseBridge.csproj", "-c", "Release",
-                    "-r", "win-x64", "--self-contained", "false", "-p:PublishSingleFile=true",
+                    "-r", "win-x64", "-p:PublishSingleFile=true", f"-p:PortableBuild={str(bool(variant)).lower()}",
                     "-p:Version=0.0.1", "-o", install], check=True, timeout=180)
     app = install / "MouseBridge.exe"
     run(app, "config", "set", "back", "ctrl+shift+r")
@@ -75,6 +76,8 @@ def exercise(folder, archive, version, url):
     assert before["automaticUpdates"] is True and before["backAction"] == "ctrl+shift+r"
     data = Path(os.environ["LOCALAPPDATA"]) / "MouseBridge"
     status = data / "runtime-status.json"
+    (data / "last-update-check").unlink(missing_ok=True)
+    status.unlink(missing_ok=True)
     try:
         old = subprocess.Popen([app])
         approve_test_update(old)

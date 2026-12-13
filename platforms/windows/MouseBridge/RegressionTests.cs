@@ -88,7 +88,7 @@ internal static class RegressionTests
         using (ZipArchive archive = new(stream, ZipArchiveMode.Create, true))
         {
             archive.CreateEntry("../ignored");
-            using var entry = archive.CreateEntry("MouseBridge-v99.0.0-win-x64/MouseBridge.exe").Open();
+            using var entry = archive.CreateEntry($"MouseBridge-v99.0.0{WindowsUpdate.Flavor}-win-x64/MouseBridge.exe").Open();
             entry.WriteByte(42);
         }
         byte[] bytes = stream.ToArray();

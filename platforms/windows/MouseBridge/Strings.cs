@@ -12,6 +12,8 @@ internal static class Strings
     public const string NoFeed = "No Windows update feed is published yet.";
     public const string UpdateFailed = "MouseBridge update failed";
     public const string InstallUpdate = "MouseBridge {0} is available for Windows. You have {1}.\n\nDownload, install and restart now? Save settings first. Unsaved edits will be lost.";
+    public const string StartupFailed = "MouseBridge could not start. 无法启动 MouseBridge。";
+    public const string NoResponse = "MouseBridge is already running but did not respond. Close it in Task Manager and try again.\n已有 MouseBridge 进程未响应，请在任务管理器中结束该进程后重试。";
     public const string ProductName = "MouseBridge";
     public const string OpenSettings = "Open settings";
     public const string PauseMappings = "Pause mappings";

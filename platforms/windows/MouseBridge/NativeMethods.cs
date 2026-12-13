@@ -66,10 +66,14 @@ internal static partial class NativeMethods
 
     [LibraryImport("kernel32.dll")]
     [return: MarshalAs(UnmanagedType.Bool)]
-    internal static partial bool FreeConsole();
+    internal static partial bool AttachConsole(uint processId);
 
     [LibraryImport("kernel32.dll")]
-    internal static partial nint GetConsoleWindow();
+    internal static partial nint GetStdHandle(int handle);
+
+    [LibraryImport("user32.dll")]
+    [return: MarshalAs(UnmanagedType.Bool)]
+    internal static partial bool DestroyIcon(nint icon);
 
     [LibraryImport("hid.dll")]
     internal static partial void HidD_GetHidGuid(out Guid guid);

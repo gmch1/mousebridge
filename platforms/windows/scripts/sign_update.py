@@ -13,18 +13,23 @@ import zipfile
 from cryptography.hazmat.primitives.asymmetric.ed25519 import Ed25519PrivateKey
 
 
+def flavor(archive):
+    return "-portable" if archive.name.endswith("-portable-win-x64.zip") else ""
+
+
 def manifest(archive, version, key):
-    name = f"MouseBridge-v{version}-win-x64"
+    variant = flavor(archive)
+    name = f"MouseBridge-v{version}{variant}-win-x64"
     if not re.fullmatch(r"[0-9]+\.[0-9]+\.[0-9]+", version) or archive.name != name + ".zip":
         raise ValueError("Invalid update filename or version")
-    if archive.stat().st_size > 32 * 1024 * 1024:
+    if archive.stat().st_size > (128 if variant else 32) * 1024 * 1024:
         raise ValueError("Oversized Windows package")
     with zipfile.ZipFile(archive) as package:
         files = [f.replace("\\", "/") for f in package.namelist()]
         if files.count(name + "/MouseBridge.exe") != 1 or any(f.endswith(".dll") for f in files):
             raise ValueError("Expected the single-file Windows application")
     digest = hashlib.sha256(archive.read_bytes()).hexdigest()
-    message = f"MouseBridge/win-x64/v1\n{version}\n{digest}\n".encode("ascii")
+    message = f"MouseBridge/win-x64{variant}/v1\n{version}\n{digest}\n".encode("ascii")
     signature = base64.b64encode(key.sign(message)).decode("ascii")
     return json.dumps(dict(Version=version, Sha256=digest, Signature=signature)) + "\n"
 
@@ -38,4 +43,4 @@ if __name__ == "__main__":
     source = Path(__file__).resolve().parents[1] / "MouseBridge" / "WindowsUpdate.cs"
     if f'const string PublicKey = "{public}";' not in source.read_text(encoding="utf-8"):
         raise ValueError("Wrong Windows signing key")
-    archive.with_name("windows.json").write_text(manifest(archive, version, key), encoding="ascii")
+    archive.with_name(f"windows{flavor(archive)}.json").write_text(manifest(archive, version, key), encoding="ascii")
