@@ -29,6 +29,7 @@ jobs:
     env:
       DOTNET_CLI_TELEMETRY_OPTOUT: "1"
       DOTNET_NOLOGO: "1"
+      PYTHONUTF8: "1"
       PROJECT: platforms/windows/MouseBridge/MouseBridge.csproj
     steps:
       - uses: actions/checkout@v4

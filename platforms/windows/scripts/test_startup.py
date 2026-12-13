@@ -70,7 +70,7 @@ def exercise(root, portable, previous):
         check(old, os.environ)
         result = subprocess.run([old], env=env, capture_output=True, timeout=15)
         print(f"0.1.1 with no shared runtime: {result.returncode:#x}", result.stderr.decode(errors="replace"))
-        assert result.returncode != 0 and b"Microsoft." in result.stderr
+        assert result.returncode == 0x80008096 and b"Microsoft.NETCore.App" in result.stderr
     app = unpack(portable, root / "Portable 免安装")
     subprocess.run([app, "--self-test"], env=env, check=True, timeout=60)
     check(app, env)
