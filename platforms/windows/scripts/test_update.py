@@ -18,7 +18,7 @@ import time
 import zipfile
 
 from sign_update import Ed25519PrivateKey, manifest
-from test_startup import read_text
+from test_startup import expected_entry, isolated_login_entry, login_checked, login_entry, read_text, toggle_login, wait_visible
 
 
 def run(*args):
@@ -95,6 +95,7 @@ def exercise(folder, archive, version, url):
     status.unlink(missing_ok=True)
     try:
         old = subprocess.Popen([app])
+        toggle_login(wait_visible(old, True, True), True, app)
         approve_test_update(old)
         assert old.wait(timeout=30) == 0
         with zipfile.ZipFile(archive) as bundle:
@@ -106,6 +107,11 @@ def exercise(folder, archive, version, url):
         assert status.exists() and not list(install.glob("MouseBridge-update-*")), "Restart or cleanup failed"
         assert hashlib.sha256(app.read_bytes()).digest() == hashlib.sha256(expected).digest()
         assert json.loads(run(app, "config", "get")) == before
+        assert login_entry() == expected_entry(app)
+        window = ctypes.windll.user32.FindWindowW(None, "MouseBridge 设置")
+        assert window and login_checked(window)
+        toggle_login(window, False, app)
+        print("PASS start at sign-in registration retained after upgrade")
         diagnostics = run(app, "diagnose")
         print(diagnostics)
         assert f"version={version}-preview" in diagnostics and "mouse-backend=running" in diagnostics
@@ -123,11 +129,12 @@ def exercise(folder, archive, version, url):
 
 if __name__ == "__main__":
     with tempfile.TemporaryDirectory() as temp:
-        web = Path(temp) / "web"
+        web = Path(temp).resolve() / "web"
         web.mkdir()
         with ThreadingHTTPServer(("127.0.0.1", 0), partial(SimpleHTTPRequestHandler, directory=web)) as server:
             threading.Thread(target=server.serve_forever, daemon=True).start()
             try:
-                exercise(Path(temp), Path(sys.argv[1]), sys.argv[2], f"http://127.0.0.1:{server.server_port}")
+                with isolated_login_entry(Path(temp).resolve() / "Test installation" / "MouseBridge.exe"):
+                    exercise(Path(temp).resolve(), Path(sys.argv[1]), sys.argv[2], f"http://127.0.0.1:{server.server_port}")
             finally:
                 server.shutdown()

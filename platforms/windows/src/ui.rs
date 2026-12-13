@@ -3,7 +3,7 @@ use crate::{
     config::{self, dir, log, Config},
     hid, input, install,
     language::{chinese, tr, Language},
-    protocol,
+    protocol, startup,
     update::{Update, VERSION},
     win::*,
 };
@@ -21,7 +21,7 @@ use std::{
 use windows_sys::Win32::{
     Foundation::*,
     System::{LibraryLoader::GetModuleHandleW, Threading::*},
-    UI::{Controls::*, Shell::*, WindowsAndMessaging::*},
+    UI::{Controls::*, Input::KeyboardAndMouse::EnableWindow, Shell::*, WindowsAndMessaging::*},
 };
 
 const TBM_GETPOS: u32 = WM_USER;
@@ -32,6 +32,14 @@ const CHECK: i32 = 203;
 const EXIT: i32 = 204;
 const OPEN: i32 = 205;
 const LANGUAGE: i32 = 149;
+const START_AT_LOGIN: i32 = 123;
+
+pub enum Launch<'a> {
+    Manual,
+    SignIn,
+    Updated(&'a str),
+}
+
 fn check_label() -> &'static str {
     tr("Check for updates...", "检查更新…")
 }
@@ -233,7 +241,7 @@ enum Reply {
     Downloaded(Update, Result<Vec<u8>>),
 }
 struct App {
-    updated: Option<String>,
+    login_enabled: Option<bool>,
     config: Config,
     mtime: Option<SystemTime>,
     paused: bool,
@@ -261,9 +269,12 @@ fn modified() -> Option<SystemTime> {
         .ok()
 }
 impl App {
-    fn new(request: Handle, ack: Handle, updated: Option<String>) -> Self {
+    fn new(request: Handle, ack: Handle, launch: &Launch) -> Self {
         let config = Config::load(&dir().join("config.json")).unwrap_or_else(|e| {
             log(&format!("Cannot load config: {e}"));
+            if matches!(launch, Launch::SignIn) {
+                return Config::default();
+            }
             message(
                 null_mut(),
                 &format!(
@@ -299,7 +310,7 @@ impl App {
         tray.szTip[..name.len()].copy_from_slice(&name);
         let now = Instant::now();
         Self {
-            updated,
+            login_enabled: None,
             config,
             mtime: modified(),
             paused: false,
@@ -361,6 +372,13 @@ impl App {
                 tr("Check GitHub for updates daily", "每天在 GitHub 检查更新"),
             ),
             (148, tr("Language", "界面语言")),
+            (
+                START_AT_LOGIN,
+                tr(
+                    "Start automatically at sign-in (tray only)",
+                    "登录时自动启动（仅驻留托盘）",
+                ),
+            ),
             (CHECK, self.activity.label()),
             (DIAGNOSTICS, diagnostics_label()),
             (EXIT, exit_label()),
@@ -372,7 +390,32 @@ impl App {
         self.labels(w);
         self.mapping_label(w);
     }
-    fn init(&mut self, w: HWND) -> Result<()> {
+    fn refresh_login(&mut self, w: HWND) {
+        // Preserve edits that have not been saved yet, e.g. when switching windows.
+        let checked = unsafe { IsDlgButtonChecked(w, START_AT_LOGIN) == BST_CHECKED };
+        if self.login_enabled.is_some_and(|old| old != checked) {
+            return;
+        }
+        let state = startup::enabled();
+        self.login_enabled = state.as_ref().ok().copied();
+        unsafe {
+            CheckDlgButton(
+                w,
+                START_AT_LOGIN,
+                u32::from(self.login_enabled == Some(true)),
+            );
+            EnableWindow(GetDlgItem(w, START_AT_LOGIN), i32::from(state.is_ok()));
+        }
+        if let Err(e) = state {
+            text(
+                w,
+                103,
+                &format!("{} {e}", tr("Startup unavailable:", "自启动不可用：")),
+            );
+        }
+    }
+
+    fn init(&mut self, w: HWND, launch: &Launch) -> Result<()> {
         unsafe {
             self.tray.hWnd = w;
             self.tray.hIcon = LoadIconW(GetModuleHandleW(null()), 1usize as _);
@@ -405,13 +448,17 @@ impl App {
                 format!("Windows {VERSION} preview. Close to keep running. Use Exit to stop.")
             },
         );
+        self.refresh_login(w);
         self.snapshot();
-        show(w);
-        if let Some(id) = &self.updated {
+        if !matches!(launch, Launch::SignIn) {
+            show(w);
+        }
+        if let Launch::Updated(id) = launch {
             install::notify_ready(id)?;
         }
         log(&format!(
-            "Settings visible. Tray registered={}",
+            "Settings visible={}. Tray registered={}",
+            unsafe { IsWindowVisible(w) != 0 },
             self.registered
         ));
         Ok(())
@@ -525,9 +572,29 @@ impl App {
             dpi: self.dpi(slider(w, 131)),
             ..Default::default()
         };
+        let login = checked(START_AT_LOGIN);
         c.save(&dir().join("config.json"))?;
         self.mtime = modified();
         self.apply(w, c);
+        if self.login_enabled.is_some_and(|old| old != login) {
+            if let Err(e) = startup::set(login) {
+                self.login_enabled = None;
+                self.refresh_login(w);
+                text(
+                    w,
+                    103,
+                    &format!(
+                        "{} {e}",
+                        tr(
+                            "Other settings saved. Startup failed:",
+                            "其他设置已保存，自启动设置失败："
+                        )
+                    ),
+                );
+                return Ok(());
+            }
+            self.login_enabled = Some(login);
+        }
         text(
             w,
             103,
@@ -667,7 +734,7 @@ impl App {
         unsafe {
             KillTimer(w, 1);
             Shell_NotifyIconW(NIM_DELETE, &self.tray);
-            EndDialog(w, 0);
+            PostQuitMessage(0);
         }
     }
     fn menu(&self, w: HWND) {
@@ -707,12 +774,7 @@ impl App {
     }
     fn event(&mut self, w: HWND, msg: u32, wp: usize, lp: isize) -> isize {
         match msg {
-            WM_INITDIALOG => {
-                if let Err(e) = self.init(w) {
-                    message(w, &e.to_string(), MB_ICONERROR);
-                    self.quit(w)
-                }
-            }
+            WM_ACTIVATE if (wp & 0xffff) != 0 => self.refresh_login(w),
             WM_TIMER => self.tick(w),
             WM_HSCROLL => self.labels(w),
             WM_SETTINGCHANGE => input::configure(&self.config, self.paused),
@@ -773,7 +835,7 @@ unsafe extern "system" fn dialog(w: HWND, msg: u32, wp: WPARAM, lp: LPARAM) -> i
             .unwrap_or(0)
     })
 }
-pub fn run(updated: Option<&str>) -> Result<()> {
+pub fn run(launch: Launch) -> Result<()> {
     let request = Handle::event(r"Local\MouseBridge.Windows.ShowSettings")?;
     let ack = Handle::event(r"Local\MouseBridge.Windows.ShowSettings.Shown")?;
     let mutex = unsafe {
@@ -786,6 +848,9 @@ pub fn run(updated: Option<&str>) -> Result<()> {
     let exists = unsafe { GetLastError() } == ERROR_ALREADY_EXISTS;
     let _guard = Handle::new(mutex)?;
     if exists {
+        if matches!(launch, Launch::SignIn) {
+            return Ok(());
+        }
         unsafe {
             ResetEvent(ack.0);
         }
@@ -807,9 +872,10 @@ pub fn run(updated: Option<&str>) -> Result<()> {
     unsafe {
         check(InitCommonControlsEx(&controls))?;
     }
-    STATE.replace(Some(App::new(request, ack, updated.map(str::to_owned))));
-    let result = unsafe {
-        DialogBoxParamW(
+    // The template has no WS_VISIBLE. Unlike a modal DialogBox, a modeless
+    // dialog stays hidden until a manual launch or a tray action requests it.
+    let window = unsafe {
+        CreateDialogParamW(
             GetModuleHandleW(null()),
             100usize as _,
             null_mut(),
@@ -817,14 +883,37 @@ pub fn run(updated: Option<&str>) -> Result<()> {
             0,
         )
     };
-    let error = std::io::Error::last_os_error();
+    if window.is_null() {
+        return Err(std::io::Error::last_os_error().into());
+    }
+    let mut app = App::new(request, ack, &launch);
+    let initialized = app.init(window, &launch);
+    STATE.replace(Some(app));
+    let result = initialized.and_then(|()| message_loop(window));
+    unsafe {
+        DestroyWindow(window);
+    }
     if let Some(app) = STATE.take() {
         drop(app.hook);
         app.device.stop();
     }
     let _ = fs::remove_file(dir().join("runtime-status.json"));
-    if result == -1 {
-        return Err(error.into());
+    result
+}
+
+fn message_loop(window: HWND) -> Result<()> {
+    let mut msg = MSG::default();
+    loop {
+        unsafe {
+            match GetMessageW(&mut msg, null_mut(), 0, 0) {
+                -1 => return Err(std::io::Error::last_os_error().into()),
+                0 => return Ok(()),
+                _ => {}
+            }
+            if IsDialogMessageW(window, &msg) == 0 {
+                TranslateMessage(&msg);
+                DispatchMessageW(&msg);
+            }
+        }
     }
-    Ok(())
 }

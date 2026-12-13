@@ -1,6 +1,6 @@
 # MouseBridge for Windows
 
-**0.2.1-preview** is a single native Rust executable for Windows 10 22H2 and
+**0.2.2-preview** is a single native Rust executable for Windows 10 22H2 and
 Windows 11 x64. It uses Win32 controls, the Windows notification area, HID
 and WinHTTP. There is no .NET, WebView or separate language runtime to install.
 No administrator privileges are requested.
@@ -18,6 +18,21 @@ No administrator privileges are requested.
 Windows may place the icon in the hidden icons area. If the program cannot
 start, check the error dialog and `%LOCALAPPDATA%\MouseBridge\MouseBridge.log`.
 The preview executable has no Authenticode signature.
+
+## Start at sign-in / 登录时自动启动
+
+Check **Start automatically at sign-in (tray only)** and click **Save and apply**.
+The option starts off. It registers this copy for the current Windows user
+without administrator privileges. On sign-in the mouse mappings start in the
+tray. Open settings by clicking the tray icon or launching MouseBridge again.
+Uncheck the option and save before moving or deleting the executable.
+An in-place update keeps the registration. Windows startup settings or
+system policies can still disable the entry.
+
+勾选 **登录时自动启动（仅驻留托盘）**，点击 **保存并应用**。此选项默认关闭，
+仅对当前用户生效。登录时程序会在托盘运行，手动启动仍会显示设置窗口。
+原地升级会保留启动项。移动或删除程序前，请先取消勾选并保存。
+如果 Windows 禁用了该启动项，请在系统的“启动应用”设置中检查。
 
 ## Language / 界面语言
 
@@ -52,8 +67,7 @@ trackpad gesture bindings.
 
 ## Configuration and CLI
 
-The existing schema 1 file at `%LOCALAPPDATA%\MouseBridge\config.json` is
-reused. Changes are saved atomically. Invalid external edits leave the
+The sign-in checkbox reads the Windows startup entry directly. Other settings use the schema 1 file at `%LOCALAPPDATA%\MouseBridge\config.json`. Changes are saved atomically. Invalid external edits leave the
 last accepted settings active. The CLI returns 0 on success, 2 for invalid
 arguments and 1 for runtime errors.
 
@@ -92,7 +106,7 @@ C++ Build Tools and Windows SDK. Run these from `platforms/windows`.
 cargo test --locked
 cargo build --locked --release
 .\target\release\MouseBridge.exe --self-test
-python scripts/package.py 0.2.1
+python scripts/package.py 0.2.2
 ```
 
 The Windows workflow checks the PE version, runs native tests, opens the

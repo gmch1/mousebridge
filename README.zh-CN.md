@@ -6,7 +6,7 @@ MouseBridge 是一款适用于 macOS 和 Windows 的轻量原生鼠标工具，�
 滚轮方向设置和部分 Logitech 鼠标的硬件 DPI 调节。两个平台均在本地保存配置，并提供
 命令行接口。macOS 版还支持触控板多指快捷键。
 
-[下载 Windows x64 免安装版](https://github.com/gmch1/mousebridge-releases/releases/download/windows-v0.2.1/MouseBridge-v0.2.1-win-x64.zip) · [macOS 下载与历史版本](https://github.com/gmch1/mousebridge-releases/releases) · [GPL-3.0-or-later](LICENSE)
+[下载 Windows x64 免安装版](https://github.com/gmch1/mousebridge-releases/releases/download/windows-v0.2.2/MouseBridge-v0.2.2-win-x64.zip) · [macOS 下载与历史版本](https://github.com/gmch1/mousebridge-releases/releases) · [GPL-3.0-or-later](LICENSE)
 
 ## Windows 预览版
 
@@ -15,6 +15,7 @@ MouseBridge 是一款适用于 macOS 和 Windows 的轻量原生鼠标工具，�
 Windows x64 版使用 Rust 和原生 Win32 控件，无需额外安装运行时。解压后双击
 `MouseBridge.exe` 打开设置。点击托盘中的蓝底白鼠标图标或再次启动即可重新打开。
 界面默认跟随系统，也可在“界面语言”中选择简体中文或英文，点击“保存并应用”即可记住选择。
+勾选“登录时自动启动（仅驻留托盘）”并保存后，登录 Windows 即可在后台启用鼠标映射。此选项默认关闭。
 M750 L 的蓝牙输入与 DPI 仍待 Windows 实机验证。下文的触控板功能仅适用于 macOS。
 
 <p align="center">

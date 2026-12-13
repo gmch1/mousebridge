@@ -11,6 +11,8 @@ mod install;
 mod language;
 mod protocol;
 #[cfg(windows)]
+mod startup;
+#[cfg(windows)]
 mod ui;
 mod update;
 #[cfg(windows)]
@@ -62,9 +64,11 @@ fn run(args: &[&str]) -> Result<i32> {
     let path = config::dir().join("config.json");
     match args {
         #[cfg(windows)]
-        [] => ui::run(None)?,
+        [] => ui::run(ui::Launch::Manual)?,
         #[cfg(windows)]
-        ["--updated", id] => ui::run(Some(id))?,
+        ["--startup"] => ui::run(ui::Launch::SignIn)?,
+        #[cfg(windows)]
+        ["--updated", id] => ui::run(ui::Launch::Updated(id))?,
         #[cfg(windows)]
         ["--apply-update", id, pid] => install::apply(id, pid.parse()?)?,
         #[cfg(windows)]
@@ -101,7 +105,10 @@ fn main() {
         .collect();
     let args: Vec<_> = owned.iter().map(String::as_str).collect();
     #[cfg(windows)]
-    let gui = matches!(args.first(), None | Some(&"--updated" | &"--apply-update"));
+    let gui = matches!(
+        args.first(),
+        None | Some(&"--startup" | &"--updated" | &"--apply-update")
+    );
     #[cfg(windows)]
     if !gui {
         unsafe {

@@ -1,6 +1,8 @@
 # SPDX-License-Identifier: GPL-3.0-or-later
 """Check actual windows, close-to-tray and second launch on a Windows CI desktop."""
 import ctypes
+from contextlib import contextmanager
+import winreg
 from ctypes import wintypes
 import os
 import json
@@ -43,6 +45,47 @@ def read_text(hwnd):
     return buf.value
 
 
+RUN_KEY = r"Software\Microsoft\Windows\CurrentVersion\Run"
+
+
+def login_entry():
+    try:
+        with winreg.OpenKey(winreg.HKEY_CURRENT_USER, RUN_KEY) as key:
+            return winreg.QueryValueEx(key, "MouseBridge")
+    except FileNotFoundError:
+        return None
+
+
+def expected_entry(app):
+    return (f'"{app.resolve()}" --startup', winreg.REG_SZ)
+
+
+@contextmanager
+def isolated_login_entry(app):
+    if os.environ.get("RUNNER_ENVIRONMENT") != "github-hosted":
+        raise RuntimeError("This integration test needs a disposable GitHub-hosted runner")
+    assert login_entry() is None, "Refusing to change an existing login entry"
+    try:
+        yield
+    finally:
+        if login_entry() == expected_entry(app):
+            with winreg.OpenKey(winreg.HKEY_CURRENT_USER, RUN_KEY, 0, winreg.KEY_SET_VALUE) as key:
+                winreg.DeleteValue(key, "MouseBridge")
+
+
+def login_checked(window):
+    return user.SendMessageW(user.GetDlgItem(window, 123), 0x00F0, 0, 0) == 1  # BM_GETCHECK
+
+
+def toggle_login(window, enabled, app):
+    assert login_checked(window) != enabled
+    previous = login_entry()
+    user.SendMessageW(user.GetDlgItem(window, 123), 0x00F5, 0, 0)  # BM_CLICK
+    assert login_checked(window) == enabled and login_entry() == previous
+    user.SendMessageW(window, 0x0111, 1, 0)
+    assert login_entry() == (expected_entry(app) if enabled else None), read_text(user.GetDlgItem(window, 103))
+
+
 def settings_test(window, app, env):
     def read(control):
         return read_text(user.GetDlgItem(window, control))
@@ -72,6 +115,7 @@ def settings_test(window, app, env):
         select(index)
         assert read_text(window) == title(zh)
         assert read(140) == ("鼠标按键" if zh else "Mouse buttons")
+        assert read(123) == ("登录时自动启动（仅驻留托盘）" if zh else "Start automatically at sign-in (tray only)")
         assert read(203) == ("检查更新…" if zh else "Check for updates...")
         assert read(1) == ("保存并应用" if zh else "Save and apply")
         set_back("ctrl++r")
@@ -122,15 +166,39 @@ def check(app, env):
     process = subprocess.Popen([app], env=env)
     try:
         window = wait_visible(process, True, system_chinese())
+        assert not login_checked(window) and login_entry() is None
         settings_test(window, app, env)
+        assert login_entry() is None, "Saving unrelated settings must not enable startup"
+        toggle_login(window, True, app)
         assert user.PostMessageW(window, 0x0010, 0, 0)  # WM_CLOSE
+        wait_visible(process, False, True)
+        subprocess.run([app, "--startup"], env=env, timeout=20, check=True)
         wait_visible(process, False, True)
         subprocess.run([app], env=env, timeout=20, check=True)
         wait_visible(process, True, True)
         assert user.PostMessageW(window, 0x0111, 204, 0)  # Exit
         assert process.wait(timeout=10) == 0
+        assert login_entry() == expected_entry(app)
+        process = subprocess.Popen(login_entry()[0], env=env)
+        window = wait_visible(process, False, True)
+        for _ in range(10):
+            assert process.poll() is None and not user.IsWindowVisible(window)
+            time.sleep(.1)
+        data = Path(env["LOCALAPPDATA"]) / "MouseBridge"
+        status = json.loads((data / "runtime-status.json").read_bytes())
+        assert status["pid"] == process.pid and status["hook"]
+        assert "Settings visible=false. Tray registered=true" in (data / "MouseBridge.log").read_text(encoding="utf-8")
+        assert login_checked(window)
+        subprocess.run([app], env=env, timeout=20, check=True)
+        wait_visible(process, True, True)
+        toggle_login(window, False, app)
+        assert user.PostMessageW(window, 0x0111, 204, 0)
+        assert process.wait(timeout=10) == 0
+        assert login_entry() is None
+        print("PASS startup off by default, quoted HKCU command, hidden logon, tray, manual reopen and opt-out")
         process = subprocess.Popen([app], env=env)
         window = wait_visible(process, True, True)
+        assert not login_checked(window)
         assert user.PostMessageW(window, 0x0111, 204, 0)
         assert process.wait(timeout=10) == 0
         print("PASS Chinese preference survives full restart")
@@ -157,10 +225,11 @@ def exercise(root, archive):
     env = dict(os.environ, DOTNET_ROOT=str(isolated), DOTNET_ROOT_X64=str(isolated),
                LOCALAPPDATA=str(root / "profile"))
     subprocess.run([app, "--self-test"], env=env, check=True, timeout=60)
-    check(app, env)
+    with isolated_login_entry(app):
+        check(app, env)
     assert not (root / "profile/MouseBridge/runtime-status.json").exists()
 
 
 if __name__ == "__main__":
     with tempfile.TemporaryDirectory() as temp:
-        exercise(Path(temp), Path(sys.argv[1]))
+        exercise(Path(temp).resolve(), Path(sys.argv[1]))
