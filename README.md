@@ -17,11 +17,12 @@ large framework.
 
 ## Windows preview
 
-[Download the Windows x64 preview](https://github.com/gmch1/mousebridge-releases/releases/tag/windows-v0.1.1) · [Setup and source](platforms/windows/README.md)
+[Download the portable Windows x64 preview](https://github.com/gmch1/mousebridge-releases/releases/download/windows-v0.1.2/MouseBridge-v0.1.2-portable-win-x64.zip) · [Setup and source](platforms/windows/README.md)
 
 Windows 10 22H2 and Windows 11 users can configure mouse buttons, scroll
-direction and hardware DPI. The tray app supports signed updates and requires
-.NET 8 Desktop Runtime (x64). M750 L Bluetooth input and DPI still need
+direction and hardware DPI. The portable ZIP includes .NET 8 Desktop Runtime
+(x64). Extract it and run `MouseBridge.exe` to open settings. The blue mouse
+icon in the notification area reopens the window. M750 L Bluetooth input and DPI still need
 physical testing on Windows. The trackpad features below apply to macOS only.
 
 ## macOS settings preview
