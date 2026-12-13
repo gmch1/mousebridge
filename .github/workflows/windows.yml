@@ -38,7 +38,7 @@ jobs:
       - name: Read Windows version
         run: |
           dotnet new globaljson --sdk-version 8.0.100 --roll-forward latestFeature
-          $version = ([xml](Get-Content $env:PROJECT -Raw)).Project.PropertyGroup.Version
+          $version = ([xml](Get-Content $env:PROJECT -Raw)).SelectSingleNode('/Project/PropertyGroup/Version').InnerText.Trim()
           if ($env:GITHUB_REF_TYPE -eq "tag" -and $env:GITHUB_REF_NAME -ne "windows-v$version") { throw "Invalid release tag" }
           "VERSION=$version" >> $env:GITHUB_ENV
       - name: Restore
