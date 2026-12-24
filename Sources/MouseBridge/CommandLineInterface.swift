@@ -160,7 +160,10 @@ enum CommandLineInterface {
             }
             guard [config.middleAction, config.backAction, config.forwardAction, config.trackpadAction].allSatisfy(ShortcutExecutor.isValid),
                   [config.horizontalLeftAction, config.horizontalRightAction].allSatisfy(HorizontalScrollMapper.isValidAction) else {
-                return fail("快捷键格式无效，请使用 cmd+r 或 cmd+left click", code: 2)
+                let message = (key == "horizontal-left" || key == "horizontal-right")
+                    ? "动作格式无效，请使用 cmd+r、cmd+left click、scroll up、scroll down、none 或留空"
+                    : "快捷键格式无效，请使用 cmd+r、cmd+left click、none 或留空"
+                return fail(message, code: 2)
             }
             do {
                 try ConfigStore.shared.save(config)
@@ -192,9 +195,9 @@ enum CommandLineInterface {
         MouseBridge commands:
           MouseBridge config path
           MouseBridge config get
-          MouseBridge config set middle|back|forward <shortcut|none>
-          MouseBridge config set horizontal-left|horizontal-right <shortcut|none|"scroll up"|"scroll down">
-          MouseBridge config set trackpad-action <shortcut|none>
+          MouseBridge config set middle|back|forward <shortcut|none|"">
+          MouseBridge config set horizontal-left|horizontal-right <shortcut|none|""|"scroll up"|"scroll down">
+          MouseBridge config set trackpad-action <shortcut|none|"">
           MouseBridge config set trackpad-enabled|trackpad-tap|trackpad-allow-more <true|false>
           MouseBridge config set trackpad-fingers <2-5>
           MouseBridge config set trackpad-tap-milliseconds <50-1000>

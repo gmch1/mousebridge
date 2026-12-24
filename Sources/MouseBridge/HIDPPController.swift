@@ -81,6 +81,7 @@ final class HIDPPController {
     private var running = false
     private var stopping = false
     private var pending: PendingRequest?
+    private var lastMatchFailureKey: String?
 
     private final class PendingRequest {
         let feature: UInt8
@@ -270,7 +271,11 @@ final class HIDPPController {
         let productID = (IOHIDDeviceGetProperty(candidate, kIOHIDProductIDKey as CFString) as? NSNumber)?.intValue
         guard let profile = profiles.first(where: { $0.productIDs.contains(productID ?? -1) }) else { return }
         guard IOHIDDeviceOpen(candidate, IOOptionBits(kIOHIDOptionsTypeNone)) == kIOReturnSuccess else {
-            DiagnosticLog.shared.write("hid device open FAILED")
+            let key = "open:\(productID ?? 0)"
+            if lastMatchFailureKey != key {
+                lastMatchFailureKey = key
+                DiagnosticLog.shared.write("hid device open FAILED productID=\(productID ?? 0)")
+            }
             return
         }
 
@@ -282,10 +287,15 @@ final class HIDPPController {
             IOHIDElementGetReportSize($0) == 8 && IOHIDElementGetReportCount($0) == 19
         }
         if profile.usesOutputElement && output == nil {
-            DiagnosticLog.shared.write("hid output element unavailable device=\(profile.name)")
+            let key = "output:\(profile.name)"
+            if lastMatchFailureKey != key {
+                lastMatchFailureKey = key
+                DiagnosticLog.shared.write("hid output element unavailable device=\(profile.name)")
+            }
             IOHIDDeviceClose(candidate, IOOptionBits(kIOHIDOptionsTypeNone))
             return
         }
+        lastMatchFailureKey = nil
         DiagnosticLog.shared.write("hid device matched name=\(profile.name) productID=\(productID ?? 0) transport=\(profile.usesOutputElement ? "set-value" : "set-report")")
         let buffer = UnsafeMutablePointer<UInt8>.allocate(capacity: 64)
         buffer.initialize(repeating: 0, count: 64)

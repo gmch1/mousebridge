@@ -59,7 +59,8 @@ MouseBridge config set scroll-lines <0-20>
 MouseBridge config set language system|zh-CN|en
 MouseBridge config set dpi <400-4000>
 MouseBridge diagnose
-MouseBridge --self-test";
+MouseBridge --self-test
+MouseBridge --version";
 fn run(args: &[&str]) -> Result<i32> {
     let path = config::dir().join("config.json");
     match args {

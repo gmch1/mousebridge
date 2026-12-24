@@ -137,6 +137,7 @@ secrets 时，流水线会明确发布为 Pre-release。
 /Applications/MouseBridge.app/Contents/MacOS/MouseBridge config set trackpad-fingers 3
 /Applications/MouseBridge.app/Contents/MacOS/MouseBridge config set trackpad-action cmd+w
 /Applications/MouseBridge.app/Contents/MacOS/MouseBridge config set scroll-lines 4
+/Applications/MouseBridge.app/Contents/MacOS/MouseBridge config set horizontal-scroll-lines 6
 /Applications/MouseBridge.app/Contents/MacOS/MouseBridge config set dpi 1200
 /Applications/MouseBridge.app/Contents/MacOS/MouseBridge launch-at-login status
 /Applications/MouseBridge.app/Contents/MacOS/MouseBridge launch-at-login enable
@@ -153,8 +154,9 @@ secrets 时，流水线会明确发布为 Pre-release。
 ## MX Master 横向拇指滚轮
 
 在“鼠标”页点击 ↔ 标记，选择“上下滚动（像主滚轮）”即可将侧轮用作主滚轮；
-提供反向预设及“交换左右动作”。上下滚动保留拨轮幅度，并跟随“反向垂直滚动”与
-“滚动行数”设置，不受快捷键防连发间隔限制。
+提供反向预设及“交换左右动作”。上下滚动保留拨轮幅度，并跟随“反向垂直滚动”设置，
+不受快捷键防连发间隔限制。每格滚动行数默认跟随主滚轮（`0`），在任一方向绑定为上下
+滚动时，也可以为侧边滚轮单独设置（1–20 行）。
 
 也可以选择“上一个 / 下一个标签页”“浏览器后退 / 前进”
 “撤销 / 重做”“桌面切换”或“缩小 / 放大”。选择“自定义左右动作”可分别设置
@@ -167,8 +169,10 @@ secrets 时，流水线会明确发布为 Pre-release。
 
 命令行配置上下滚动时，将 `horizontal-left` 设为 `"scroll up"`、
 `horizontal-right` 设为 `"scroll down"`。这些滚动动作仅用于横向滚轮绑定。
+随后可通过 `horizontal-scroll-lines`（0–20，`0` 表示跟随主滚轮）单独设置侧边滚轮的
+每格滚动行数。
 
-旧配置自动迁移到 schema 4，默认保留原有横向滚动。映射按 macOS 送达的横向滚动方向
+旧配置自动迁移到 schema 4/5，默认保留原有横向滚动。映射按 macOS 送达的横向滚动方向
 识别，系统“自然滚动”可能改变对应方向；“反向水平滚动”仅作用于未绑定动作的方向。
 快捷键动作每个方向采用 200 毫秒防连发间隔。设置也会作用于其他鼠标的横向/倾斜滚轮，尚未按设备区分。
 连续滚动设备需要输入监控权限，触控板识别沿用现有逻辑。当前通过合成事件测试，

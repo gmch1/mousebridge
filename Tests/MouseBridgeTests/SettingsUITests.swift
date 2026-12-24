@@ -48,8 +48,8 @@ final class SettingsUITests: XCTestCase {
         }
     }
 
-    func testThumbWheelLinesSliderFollowsScrollBindings() async throws {
-        try await MainActor.run {
+    func testThumbWheelLinesSliderFollowsScrollBindings() async {
+        await MainActor.run {
             _ = NSApplication.shared
             let mapping = MouseMappingView()
             mapping.select(.horizontal)
@@ -62,6 +62,24 @@ final class SettingsUITests: XCTestCase {
             mapping.wheelPresetPicker.selectItem(withTitle: "默认横向滚动")
             NSApp.sendAction(mapping.wheelPresetPicker.action!, to: mapping.wheelPresetPicker.target, from: mapping.wheelPresetPicker)
             XCTAssertFalse(mapping.thumbWheelLinesSlider.isEnabled)
+        }
+    }
+
+    func testExternalConfigReloadUpdatesFieldsAndSetConnectedKeepsHint() async throws {
+        try await MainActor.run {
+            _ = NSApplication.shared
+            let initial = AppConfig(backAction: "cmd+r", primaryDPI: 1200)
+            let controller = SettingsWindowController(initialConfig: initial)
+            let root = try XCTUnwrap(controller.window?.contentView)
+            let mapping = try XCTUnwrap(Self.descendants(root).compactMap { $0 as? MouseMappingView }.first)
+            controller.setConnected(false, deviceName: nil)
+            let labels = Self.descendants(root).compactMap { $0 as? NSTextField }
+            XCTAssertTrue(labels.contains { $0.stringValue == "更改后点击“保存并应用”。" })
+
+            let external = AppConfig(backAction: "cmd+[", forwardAction: "cmd+]", primaryDPI: 2400)
+            controller.reloadExternalConfig(external)
+            XCTAssertEqual(mapping.backField.stringValue, "cmd+[")
+            XCTAssertEqual(mapping.forwardField.stringValue, "cmd+]")
         }
     }
 

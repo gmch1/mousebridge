@@ -6,7 +6,7 @@ use std::{
     fs::{self, File},
     io::Write,
     path::{Path, PathBuf},
-    time::SystemTime,
+    time::{SystemTime, UNIX_EPOCH},
 };
 
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
@@ -213,29 +213,66 @@ pub fn dir() -> PathBuf {
         .unwrap_or_else(std::env::temp_dir)
         .join("MouseBridge")
 }
+const MAX_LOG_BYTES: u64 = 1024 * 1024;
+
+fn format_utc_timestamp(secs: u64) -> String {
+    let days = (secs / 86_400) as i64;
+    let rem = secs % 86_400;
+    let z = days + 719_468;
+    let era = z.div_euclid(146_097);
+    let doe = z.rem_euclid(146_097) as u64;
+    let yoe = (doe - doe / 1460 + doe / 36524 - doe / 146_096) / 365;
+    let y = yoe as i64 + era * 400;
+    let doy = doe - (365 * yoe + yoe / 4 - yoe / 100);
+    let mp = (5 * doy + 2) / 153;
+    let d = doy - (153 * mp + 2) / 5 + 1;
+    let m = if mp < 10 { mp + 3 } else { mp - 9 };
+    let year = y + i64::from(m <= 2);
+    format!(
+        "{year:04}-{m:02}-{d:02}T{:02}:{:02}:{:02}Z",
+        rem / 3600,
+        (rem % 3600) / 60,
+        rem % 60
+    )
+}
+
 pub fn log(text: &str) {
-    let _ = fs::create_dir_all(dir());
-    if let Ok(mut f) = File::options()
-        .append(true)
-        .create(true)
-        .open(dir().join("MouseBridge.log"))
-    {
+    let base = dir();
+    let path = base.join("MouseBridge.log");
+    if fs::metadata(&path).is_ok_and(|m| m.len() >= MAX_LOG_BYTES) {
+        let backup = base.join("MouseBridge.log.1");
+        let _ = fs::remove_file(&backup);
+        let _ = fs::rename(&path, &backup);
+    }
+    let open = || File::options().append(true).create(true).open(&path);
+    let file = open().or_else(|_| {
+        let _ = fs::create_dir_all(&base);
+        open()
+    });
+    if let Ok(mut f) = file {
+        let secs = SystemTime::now()
+            .duration_since(UNIX_EPOCH)
+            .unwrap_or_default()
+            .as_secs();
         let _ = writeln!(
             f,
-            "{:?} {}",
-            SystemTime::now(),
+            "{} {}",
+            format_utc_timestamp(secs),
             text.replace(['\r', '\n'], " ")
         );
     }
 }
-pub fn atomic(path: &Path, item: &impl Serialize) -> Result<()> {
+
+fn write_atomic(path: &Path, item: &impl Serialize, sync: bool) -> Result<()> {
     fs::create_dir_all(path.parent().context(tr("Invalid path", "路径无效"))?)?;
     let tmp = path.with_extension(format!("{}.tmp", std::process::id()));
     let result = (|| {
         let mut f = File::create(&tmp)?;
         serde_json::to_writer_pretty(&mut f, item)?;
         writeln!(f)?;
-        f.sync_all()?;
+        if sync {
+            f.sync_all()?;
+        }
         drop(f);
         fs::rename(&tmp, path)?;
         Ok(())
@@ -244,6 +281,14 @@ pub fn atomic(path: &Path, item: &impl Serialize) -> Result<()> {
         let _ = fs::remove_file(&tmp);
     }
     result
+}
+
+pub fn atomic(path: &Path, item: &impl Serialize) -> Result<()> {
+    write_atomic(path, item, true)
+}
+
+pub fn atomic_nosync(path: &Path, item: &impl Serialize) -> Result<()> {
+    write_atomic(path, item, false)
 }
 pub fn scroll(delta: i32, reverse: bool, lines: i32, system: i32) -> i32 {
     let raw = if reverse { -delta } else { delta };
@@ -307,6 +352,11 @@ mod tests {
         ] {
             assert_eq!(scroll(delta, rev, lines, system), out)
         }
+    }
+    #[test]
+    fn utc_timestamps_format_cleanly() {
+        assert_eq!(format_utc_timestamp(0), "1970-01-01T00:00:00Z");
+        assert_eq!(format_utc_timestamp(1_709_164_800), "2024-02-29T00:00:00Z");
     }
     #[test]
     fn round_trip() -> Result<()> {

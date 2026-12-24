@@ -110,10 +110,12 @@ final class HorizontalScrollTests: XCTestCase {
         injected.setIntegerValueField(.eventSourceUserData, value: ShortcutExecutor.injectedMarker)
         XCTAssertNotNil(controller.handle(type: .scrollWheel, event: injected))
         enabled = false
-        XCTAssertNotNil(controller.handle(type: .scrollWheel, event: try wheel(x: 1)))
+        let paused = try wheel(x: 1)
+        XCTAssertTrue(controller.handle(type: .scrollWheel, event: paused) != nil)
         XCTAssertEqual(calls, 0)
         enabled = true
-        XCTAssertNil(controller.handle(type: .scrollWheel, event: try wheel(x: 1)))
+        let resumed = try wheel(x: 1)
+        XCTAssertNil(controller.handle(type: .scrollWheel, event: resumed))
         XCTAssertEqual(calls, 1)
     }
 
@@ -123,7 +125,8 @@ final class HorizontalScrollTests: XCTestCase {
             configProvider: { AppConfig(horizontalRightAction: "none") }, enabledProvider: { true },
             actionExecutor: { _, _ in calls += 1 }
         )
-        XCTAssertNil(controller.handle(type: .scrollWheel, event: try wheel(x: -1)))
+        let disabled = try wheel(x: -1)
+        XCTAssertNil(controller.handle(type: .scrollWheel, event: disabled))
         XCTAssertEqual(calls, 0)
     }
 

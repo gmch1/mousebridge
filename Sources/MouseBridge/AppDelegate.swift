@@ -20,6 +20,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
     private var toggleItem: NSMenuItem!
     private var updaterObservations: [NSKeyValueObservation] = []
     private var permissionTimer: Timer?
+    private var permissionTimerInterval: TimeInterval = 0
     private var lastLoggedPermissions: (Bool, Bool)?
     private var hidConnectionState: Bool?
     private var currentDeviceName: String?
@@ -91,10 +92,14 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         ) { [weak self] notification in
             guard let self, let updated = notification.object as? AppConfig else { return }
             Task { @MainActor in
+                let previousDPI = self.config.primaryDPI
                 self.config = updated
                 self.multitouch.updateConfig(updated)
+                self.settingsWindow?.reloadExternalConfig(updated)
                 DiagnosticLog.shared.write("config changed back=\(updated.backAction) forward=\(updated.forwardAction) middle=\(updated.middleAction) reverseV=\(updated.reverseVerticalScroll) reverseH=\(updated.reverseHorizontalScroll) scrollLines=\(updated.scrollLines) thumbLines=\(updated.horizontalScrollLines) dpi=\(updated.primaryDPI) trackpadEnabled=\(updated.trackpadGestureEnabled) trackpadFingers=\(updated.trackpadFingerCount) trackpadAction=\(updated.trackpadAction) trackpadTap=\(updated.trackpadTapEnabled)")
-                self.applyConfiguredDPI(updated.primaryDPI, reason: "config changed")
+                if self.hidConnectionState == true && (previousDPI != updated.primaryDPI || self.currentDPIApplyResult?.actual != updated.primaryDPI) {
+                    self.applyConfiguredDPI(updated.primaryDPI, reason: "config changed")
+                }
             }
         }
     }
@@ -127,26 +132,29 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
     private func startInputMonitoringWhenAuthorized(prompt: Bool) {
         let accessibilityGranted = AXIsProcessTrusted()
         let inputMonitoringGranted = CGPreflightListenEventAccess()
-        if lastLoggedPermissions?.0 != accessibilityGranted || lastLoggedPermissions?.1 != inputMonitoringGranted {
+        let permissionsChanged = lastLoggedPermissions?.0 != accessibilityGranted || lastLoggedPermissions?.1 != inputMonitoringGranted
+        if permissionsChanged {
             DiagnosticLog.shared.write("permissions accessibility=\(accessibilityGranted) inputMonitoring=\(inputMonitoringGranted)")
             lastLoggedPermissions = (accessibilityGranted, inputMonitoringGranted)
+            currentPermissionStatus = (accessibilityGranted, inputMonitoringGranted)
+            settingsWindow?.setPermissionStatus(
+                accessibilityGranted: accessibilityGranted,
+                inputMonitoringGranted: inputMonitoringGranted
+            )
         }
-        currentPermissionStatus = (accessibilityGranted, inputMonitoringGranted)
-        settingsWindow?.setPermissionStatus(
-            accessibilityGranted: accessibilityGranted,
-            inputMonitoringGranted: inputMonitoringGranted
-        )
 
         if accessibilityGranted {
-            let started = eventTap.start(monitorGestures: inputMonitoringGranted)
-            DiagnosticLog.shared.write("event tap requested gestures=\(inputMonitoringGranted) started=\(started)")
-            let suffix = inputMonitoringGranted ? "" : "（基础鼠标模式）"
-            setInputStatus(started ? "按键与滚轮：运行中\(suffix)" : "按键与滚轮：启动失败", ready: started)
-            if inputMonitoringGranted {
-                permissionTimer?.invalidate()
-                permissionTimer = nil
+            let needsTapStart = !eventTap.isRunning || (inputMonitoringGranted && !eventTap.isMonitoringGestures)
+            if needsTapStart {
+                let started = eventTap.start(monitorGestures: inputMonitoringGranted)
+                DiagnosticLog.shared.write("event tap requested gestures=\(inputMonitoringGranted) started=\(started)")
+                let suffix = inputMonitoringGranted ? "" : "（基础鼠标模式）"
+                setInputStatus(started ? "按键与滚轮：运行中\(suffix)" : "按键与滚轮：启动失败", ready: started)
+            }
+            if inputMonitoringGranted && eventTap.isMonitoringGestures {
+                stopPermissionRefresh()
             } else {
-                schedulePermissionRefresh()
+                schedulePermissionRefresh(interval: eventTap.isRunning ? 5 : 1)
                 requestMissingPermissions(
                     accessibilityGranted: true,
                     inputMonitoringGranted: false,
@@ -165,7 +173,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
             inputMonitoringGranted: inputMonitoringGranted,
             prompt: prompt
         )
-        schedulePermissionRefresh()
+        schedulePermissionRefresh(interval: 1)
     }
 
     private func requestMissingPermissions(
@@ -186,14 +194,23 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         }
     }
 
-    private func schedulePermissionRefresh() {
-        guard permissionTimer == nil else { return }
-        permissionTimer = Timer.scheduledTimer(withTimeInterval: 1, repeats: true) { [weak self] _ in
+    private func schedulePermissionRefresh(interval: TimeInterval) {
+        guard permissionTimer == nil || permissionTimerInterval != interval else { return }
+        permissionTimer?.invalidate()
+        permissionTimerInterval = interval
+        permissionTimer = Timer.scheduledTimer(withTimeInterval: interval, repeats: true) { [weak self] _ in
             Task { @MainActor in self?.startInputMonitoringWhenAuthorized(prompt: false) }
         }
     }
 
+    private func stopPermissionRefresh() {
+        permissionTimer?.invalidate()
+        permissionTimer = nil
+        permissionTimerInterval = 0
+    }
+
     private func setInputStatus(_ text: String, ready: Bool) {
+        if currentInputStatus?.text == text && currentInputStatus?.ready == ready { return }
         currentInputStatus = (text, ready)
         refreshMenuStatus()
         settingsWindow?.setInputStatus(text, ready: ready)
@@ -277,6 +294,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
             }
             settingsWindow = controller
         }
+        settingsWindow?.refreshDynamicStatus()
         refreshUpdateSettings()
         settingsWindow?.showWindow(nil)
         NSApp.activate(ignoringOtherApps: true)

@@ -98,7 +98,7 @@ fn show(window: HWND) {
         SetForegroundWindow(window);
     }
 }
-#[derive(Default, Serialize, Deserialize)]
+#[derive(Default, PartialEq, Eq, Serialize, Deserialize)]
 struct Snapshot {
     pid: u32,
     hook: bool,
@@ -248,6 +248,7 @@ struct App {
     hook: input::Hook,
     device: hid::Worker,
     status: hid::Status,
+    last_snapshot: Option<Snapshot>,
     request: Handle,
     ack: Handle,
     taskbar: u32,
@@ -317,6 +318,7 @@ impl App {
             hook,
             device,
             status: hid::Status::default(),
+            last_snapshot: None,
             request,
             ack,
             taskbar: unsafe { RegisterWindowMessageW(wide("TaskbarCreated").as_ptr()) },
@@ -463,7 +465,7 @@ impl App {
         ));
         Ok(())
     }
-    fn snapshot(&self) {
+    fn snapshot(&mut self) {
         let status = Snapshot {
             pid: std::process::id(),
             hook: self.hook.running(),
@@ -471,9 +473,15 @@ impl App {
             failures: input::failures(),
             device: self.status.clone(),
         };
-        let _ = config::atomic(&dir().join("runtime-status.json"), &status);
+        if self.last_snapshot.as_ref() == Some(&status) {
+            return;
+        }
+        if config::atomic_nosync(&dir().join("runtime-status.json"), &status).is_ok() {
+            self.last_snapshot = Some(status);
+        }
     }
     fn dpi(&self, percent: i32) -> i32 {
+        let percent = percent.clamp(0, 100);
         let values = &self.status.values;
         if values.is_empty() {
             return 400 + ((percent * 36 + 50) / 100) * 100;
@@ -661,15 +669,22 @@ impl App {
             show(w);
             self.ack.set();
         }
+        let mut status_updated = false;
         while let Ok(s) = self.device.status.try_recv() {
             let selected = self.dpi(slider(w, 131));
             let changed = self.status.values != s.values;
+            if self.status != s {
+                status_updated = true;
+            }
             self.status = s;
             text(w, 101, &self.status.label());
             if changed {
                 position(w, 131, self.percent(selected));
                 self.labels(w);
             }
+        }
+        if status_updated {
+            self.snapshot();
         }
         if let Ok(reply) = self.rx.try_recv() {
             let silent = matches!(reply, Reply::Checked(false, _));
@@ -769,7 +784,9 @@ impl App {
                 null(),
             );
             DestroyMenu(menu);
-            PostMessageW(w, WM_COMMAND, id as usize, 0);
+            if id != 0 {
+                PostMessageW(w, WM_COMMAND, id as usize, 0);
+            }
         }
     }
     fn event(&mut self, w: HWND, msg: u32, wp: usize, lp: isize) -> isize {

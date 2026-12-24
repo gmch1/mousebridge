@@ -187,9 +187,12 @@ final class ConfigStore {
             return
         }
 
+        var existingData: Data?
         if FileManager.default.fileExists(atPath: fileURL.path) {
             do {
-                config = try Self.readConfig(at: fileURL)
+                let (data, decoded) = try Self.readConfigWithData(at: fileURL)
+                existingData = data
+                config = decoded
             } catch {
                 lastError = error
                 // Only a decoding failure proves the file is malformed. An I/O
@@ -202,9 +205,13 @@ final class ConfigStore {
         }
 
         do {
-            // A canonical rewrite is best effort: keep the decoded settings if
-            // the directory is read-only, full, or temporarily unavailable.
-            try config.prettyJSONData().write(to: fileURL, options: .atomic)
+            // A canonical rewrite is best effort: skip writing when the file on
+            // disk already matches the canonical JSON, and keep decoded settings
+            // if the directory is read-only, full, or temporarily unavailable.
+            let canonicalData = try config.prettyJSONData()
+            if existingData != canonicalData {
+                try canonicalData.write(to: fileURL, options: .atomic)
+            }
         } catch {
             lastError = ConfigStoreError.write(error)
         }
@@ -213,12 +220,23 @@ final class ConfigStore {
     func save(_ newConfig: AppConfig) throws {
         var normalized = newConfig
         normalized.normalize()
+        let canonicalData: Data
         do {
-            try normalized.prettyJSONData().write(to: fileURL, options: .atomic)
+            canonicalData = try normalized.prettyJSONData()
         } catch {
             let wrapped = ConfigStoreError.write(error)
             lastError = wrapped
             throw wrapped
+        }
+        let diskMatches = (try? Data(contentsOf: fileURL)) == canonicalData
+        if !diskMatches {
+            do {
+                try canonicalData.write(to: fileURL, options: .atomic)
+            } catch {
+                let wrapped = ConfigStoreError.write(error)
+                lastError = wrapped
+                throw wrapped
+            }
         }
         lastError = nil
         if config != normalized {
@@ -274,10 +292,14 @@ final class ConfigStore {
     }
 
     private static func readConfig(at url: URL) throws -> AppConfig {
+        try readConfigWithData(at: url).1
+    }
+
+    private static func readConfigWithData(at url: URL) throws -> (Data, AppConfig) {
         let data: Data
         do { data = try Data(contentsOf: url) }
         catch { throw ConfigStoreError.read(error) }
-        do { return try JSONDecoder().decode(AppConfig.self, from: data) }
+        do { return (data, try JSONDecoder().decode(AppConfig.self, from: data)) }
         catch { throw ConfigStoreError.decode(error) }
     }
 

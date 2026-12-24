@@ -162,11 +162,14 @@ final class MultitouchController {
             startDeviceNotifications()
             if currentDevices.isEmpty { refreshDevices() }
         } else {
+            let wasActive = notificationPort != nil || !currentDevices.isEmpty
             refreshWorkItem?.cancel()
             refreshWorkItem = nil
             stopDeviceNotifications()
             unregisterCurrentDevices()
-            DiagnosticLog.shared.write("multitouch listener inactive")
+            if wasActive {
+                DiagnosticLog.shared.write("multitouch listener inactive")
+            }
         }
     }
 

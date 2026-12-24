@@ -55,4 +55,58 @@ final class ConfigStoreRecoveryTests: XCTestCase {
             XCTAssertEqual(try FileManager.default.contentsOfDirectory(atPath: directory.path), ["config.json"])
         }
     }
+
+    func testCanonicalConfigInitAndNoOpSaveAvoidRedundantDiskWrites() async throws {
+        try await MainActor.run {
+            let directory = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)
+            try FileManager.default.createDirectory(at: directory, withIntermediateDirectories: true)
+            defer { try? FileManager.default.removeItem(at: directory) }
+            let file = directory.appendingPathComponent("config.json")
+            let initial = AppConfig(backAction: "cmd+r", primaryDPI: 1600)
+            try initial.prettyJSONData().write(to: file)
+            let beforeAttrs = try FileManager.default.attributesOfItem(atPath: file.path)
+            let beforeInode = beforeAttrs[.systemFileNumber] as? NSNumber
+
+            // Initializing with already-canonical JSON must not atomically replace the file.
+            let store = ConfigStore(directoryURL: directory)
+            XCTAssertNil(store.lastError)
+            XCTAssertEqual(store.config, initial)
+            let afterInitInode = (try FileManager.default.attributesOfItem(atPath: file.path))[.systemFileNumber] as? NSNumber
+            XCTAssertEqual(afterInitInode, beforeInode)
+
+            // Saving identical settings must also skip rewriting disk.
+            try store.save(initial)
+            let afterSaveInode = (try FileManager.default.attributesOfItem(atPath: file.path))[.systemFileNumber] as? NSNumber
+            XCTAssertEqual(afterSaveInode, beforeInode)
+        }
+    }
+
+    func testDiagnosticLogRotatesAtLimitAndSkipsVerboseClosure() throws {
+        let directory = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)
+        try FileManager.default.createDirectory(at: directory, withIntermediateDirectories: true)
+        defer { try? FileManager.default.removeItem(at: directory) }
+        let file = directory.appendingPathComponent("MouseBridge.log")
+        let log = DiagnosticLog(fileURL: file, maxFileSizeBytes: 1024)
+
+        var evaluated = false
+        log.writeEvent({
+            evaluated = true
+            return "should not evaluate when verboseEvents is false"
+        }())
+        if !DiagnosticLog.verboseEvents {
+            XCTAssertFalse(evaluated)
+        }
+
+        let payload = String(repeating: "x", count: 300)
+        for index in 0..<8 {
+            log.write("entry-\(index) \(payload)")
+        }
+        log.flushForTesting()
+
+        let backup = file.appendingPathExtension("1")
+        XCTAssertTrue(FileManager.default.fileExists(atPath: file.path))
+        XCTAssertTrue(FileManager.default.fileExists(atPath: backup.path))
+        let currentSize = (try FileManager.default.attributesOfItem(atPath: file.path)[.size] as? NSNumber)?.uint64Value ?? 0
+        XCTAssertLessThanOrEqual(currentSize, 1024)
+    }
 }

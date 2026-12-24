@@ -24,15 +24,15 @@ fi
 
 "$SWIFT_BIN" test --disable-sandbox --package-path "$ROOT"
 "$SWIFT_BIN" build -c release --disable-sandbox --package-path "$ROOT"
-"$ROOT/.build/release/MouseBridge" --self-test
-rm -rf "$APP"
-mkdir -p "$CONTENTS/MacOS" "$CONTENTS/Resources/Legal"
-cp "$ROOT/.build/release/MouseBridge" "$CONTENTS/MacOS/MouseBridge"
 sparkle_frameworks=("$ROOT"/.build/artifacts/**/Sparkle.framework(N/))
 if (( ${#sparkle_frameworks} != 1 )); then
     echo "Expected one Sparkle.framework in SwiftPM artifacts" >&2
     exit 1
 fi
+DYLD_FRAMEWORK_PATH="$ROOT/.build/release:${sparkle_frameworks[1]:h}" "$ROOT/.build/release/MouseBridge" --self-test
+rm -rf "$APP"
+mkdir -p "$CONTENTS/MacOS" "$CONTENTS/Resources/Legal"
+cp "$ROOT/.build/release/MouseBridge" "$CONTENTS/MacOS/MouseBridge"
 mkdir -p "$CONTENTS/Frameworks"
 ditto "$sparkle_frameworks[1]" "$CONTENTS/Frameworks/Sparkle.framework"
 cp "$ROOT/Info.plist" "$CONTENTS/Info.plist"

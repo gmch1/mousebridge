@@ -44,14 +44,16 @@ final class InputSourceTests: XCTestCase {
         let controller = EventTapController(configProvider: { config }, enabledProvider: { enabled },
             trackpadClickHandler: { calls += 1; return true },
             clickSourceProvider: { _ in lookups += 1; return .trackpad })
-        XCTAssertNotNil(controller.handle(type: .leftMouseDown, event: try click()))
+        let disabledClick = try click()
+        XCTAssertTrue(controller.handle(type: .leftMouseDown, event: disabledClick) != nil)
         config.trackpadGestureEnabled = true
         enabled = false
-        XCTAssertNotNil(controller.handle(type: .leftMouseDown, event: try click()))
+        let pausedClick = try click()
+        XCTAssertTrue(controller.handle(type: .leftMouseDown, event: pausedClick) != nil)
         enabled = true
         let injected = try click()
         injected.setIntegerValueField(.eventSourceUserData, value: ShortcutExecutor.injectedMarker)
-        XCTAssertNotNil(controller.handle(type: .leftMouseDown, event: injected))
+        XCTAssertTrue(controller.handle(type: .leftMouseDown, event: injected) != nil)
         XCTAssertEqual(lookups, 0)
         XCTAssertEqual(calls, 0)
     }

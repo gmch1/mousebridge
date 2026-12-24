@@ -6,7 +6,10 @@ use std::{
     io,
     mem::size_of,
     ptr::{null, null_mut},
-    sync::mpsc::{self, Receiver, RecvTimeoutError, Sender},
+    sync::{
+        atomic::{AtomicBool, Ordering},
+        mpsc::{self, Receiver, RecvTimeoutError, Sender},
+    },
     thread,
     time::{Duration, Instant},
 };
@@ -17,7 +20,9 @@ use windows_sys::Win32::{
     System::IO::*,
 };
 
-#[derive(Default, Clone, serde::Serialize, serde::Deserialize)]
+static LOGGED_UNAVAILABLE: AtomicBool = AtomicBool::new(false);
+
+#[derive(Default, Clone, PartialEq, Eq, serde::Serialize, serde::Deserialize)]
 pub struct Status {
     pub connected: bool,
     pub values: Vec<i32>,
@@ -40,7 +45,7 @@ impl Status {
             return if crate::language::chinese() {
                 format!("目标值 {desired} DPI，设备返回 {actual} DPI")
             } else {
-                format!("Requested {desired} DPI, device returned {actual}")
+                format!("Requested {desired} DPI, device returned {actual} DPI")
             };
         }
         let source = if self.fallback {
@@ -102,7 +107,9 @@ fn devices() -> Result<Vec<Device>> {
                 continue;
             }
             let Ok(file) = open(path.as_ptr(), GENERIC_READ | GENERIC_WRITE) else {
-                log("M750 L interface unavailable for read/write");
+                if !LOGGED_UNAVAILABLE.swap(true, Ordering::Relaxed) {
+                    log("M750 L interface unavailable for read/write");
+                }
                 continue;
             };
             let mut data = 0;
@@ -116,6 +123,9 @@ fn devices() -> Result<Vec<Device>> {
                 result.push(Device { file, caps })
             }
         }
+    }
+    if !result.is_empty() {
+        LOGGED_UNAVAILABLE.store(false, Ordering::Relaxed);
     }
     Ok(result)
 }
@@ -217,7 +227,7 @@ impl Device {
                 status.requested = Some(desired);
                 let _ = tx.send(status.clone());
                 loop {
-                    match rx.recv_timeout(Duration::from_secs(5)) {
+                    match rx.recv_timeout(Duration::from_secs(15)) {
                         Ok(Some(v)) => {
                             *target = v;
                             break;
@@ -253,11 +263,14 @@ impl Worker {
         let (tx, status) = mpsc::channel();
         let (end, done) = mpsc::channel();
         thread::spawn(move || {
+            let mut last_disconnected: Option<Option<String>> = None;
             'outer: loop {
                 let mut error = None;
+                let mut ran_device = false;
                 match devices() {
                     Ok(list) => {
                         for dev in list {
+                            ran_device = true;
                             match dev.run(&mut target, &rx, &tx) {
                                 Ok(()) => break 'outer,
                                 Err(e) => error = Some(e.to_string()),
@@ -266,10 +279,13 @@ impl Worker {
                     }
                     Err(e) => error = Some(e.to_string()),
                 }
-                let _ = tx.send(Status {
-                    error,
-                    ..Default::default()
-                });
+                if ran_device || last_disconnected.as_ref() != Some(&error) {
+                    last_disconnected = Some(error.clone());
+                    let _ = tx.send(Status {
+                        error,
+                        ..Default::default()
+                    });
+                }
                 match rx.recv_timeout(Duration::from_secs(5)) {
                     Ok(Some(v)) => target = v,
                     Err(RecvTimeoutError::Timeout) => {}

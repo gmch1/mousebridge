@@ -38,6 +38,7 @@ final class SettingsWindowController: NSWindowController {
     var onAboutRequested: (() -> Void)?
     private var dpiEdited = false
     private var dpiValues = Array(stride(from: 100, through: 8000, by: 50))
+    private var lastLoadedConfig: AppConfig?
 
     init(initialConfig: AppConfig? = nil) {
         let window = NSWindow(
@@ -66,11 +67,23 @@ final class SettingsWindowController: NSWindowController {
         connectionLabel.stringValue = connected ? "\(name)：已连接" : "\(name)：未连接"
         connectionLabel.textColor = .secondaryLabelColor
         dpiSlider.isEnabled = connected
-        messageLabel.stringValue = ""
         if !connected {
             dpiRange.stringValue = "连接支持的鼠标后可调节硬件 DPI"
-            messageLabel.stringValue = ""
         }
+    }
+
+    func reloadExternalConfig(_ config: AppConfig) {
+        guard config != lastLoadedConfig else { return }
+        dpiEdited = false
+        loadConfig(config)
+        if window?.isVisible == true {
+            messageLabel.textColor = .secondaryLabelColor
+            messageLabel.stringValue = "配置已从外部更新。"
+        }
+    }
+
+    func refreshDynamicStatus() {
+        refreshLaunchAtLogin()
     }
 
     func setDPICapabilities(_ capabilities: HIDPPController.DPICapabilities) {
@@ -219,7 +232,7 @@ final class SettingsWindowController: NSWindowController {
         let generalPage = makePage([
             section("启动", rows: [launchAtLogin]),
             section("权限与运行状态", rows: [permissionStatusLabel, inputStatusLabel, permissionButtons,
-                helpLabel("辅助功能用于按键映射；输入监控用于更准确地区分鼠标与触控板。"),
+                helpLabel("辅助功能用于按键映射、滚轮调整与发送快捷键；输入监控用于区分鼠标与触控板以及读写硬件 DPI。"),
             ]),
             section("软件更新", rows: [automaticUpdates, settingRow("版本 \(version)", control: updateButton, width: 130),
                 helpLabel("发现新版本时会提醒你，下载和安装前由你确认。"),
@@ -431,6 +444,7 @@ final class SettingsWindowController: NSWindowController {
 
     private func loadConfig(_ initialConfig: AppConfig? = nil) {
         let config = initialConfig ?? ConfigStore.shared.config
+        lastLoadedConfig = config
         middleField.stringValue = config.middleAction
         backField.stringValue = config.backAction
         forwardField.stringValue = config.forwardAction
@@ -499,7 +513,11 @@ final class SettingsWindowController: NSWindowController {
             }
             fields[index].focus()
             messageLabel.textColor = .systemRed
-            messageLabel.stringValue = "格式无效，请使用 cmd+r 或 cmd+left click；none=禁用，留空=透传。"
+            if index == 3 || index == 4 {
+                messageLabel.stringValue = "格式无效，请使用 cmd+r、cmd+left click、scroll up 或 scroll down；none=禁用，留空=默认行为。"
+            } else {
+                messageLabel.stringValue = "格式无效，请使用 cmd+r 或 cmd+left click；none=禁用，留空=默认行为。"
+            }
             return
         }
         var config = ConfigStore.shared.config

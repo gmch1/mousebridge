@@ -114,6 +114,7 @@ pub fn scheduled() -> bool {
     )
 }
 pub fn check_feed() -> Result<Option<Update>> {
+    fs::create_dir_all(dir())?;
     fs::write(last_check(), b"checked")?;
     let item = Update::parse(&fetch("windows-appcast/windows.json", 16384)?, PUBLIC_KEY)?;
     Ok(item.newer()?.then_some(item))

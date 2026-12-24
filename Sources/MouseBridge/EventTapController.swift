@@ -45,10 +45,12 @@ final class EventTapController {
         self.uptime = uptime
     }
 
+    var isRunning: Bool { tap != nil }
+    var isMonitoringGestures: Bool { gestureTap != nil }
+
     func start(monitorGestures: Bool) -> Bool {
         if tap != nil {
             if monitorGestures && gestureTap == nil { startGestureTap() }
-            DiagnosticLog.shared.write("active event tap already exists")
             return true
         }
         var mask = CGEventMask(1 << CGEventType.otherMouseDown.rawValue)
@@ -152,6 +154,7 @@ final class EventTapController {
         if type.rawValue == UInt32.max - 1 || type.rawValue == UInt32.max {
             DiagnosticLog.shared.write("event tap disabled callback type=\(type.rawValue); re-enabling")
             if let tap { CGEvent.tapEnable(tap: tap, enable: true) }
+            if let gestureTap { CGEvent.tapEnable(tap: gestureTap, enable: true) }
             return Unmanaged.passUnretained(event)
         }
         // Synthetic clicks must not trigger trackpad actions or be remapped
@@ -198,7 +201,13 @@ final class EventTapController {
             let touchElapsed = now - lastTouchTime
             let touches = touchingCount
             touchingCount = 0
-            let phase = NSEvent(cgEvent: event)?.momentumPhase ?? []
+            var cachedPhase: NSEvent.Phase?
+            let momentumPhase: () -> NSEvent.Phase = {
+                if let cachedPhase { return cachedPhase }
+                let resolved = NSEvent(cgEvent: event)?.momentumPhase ?? []
+                cachedPhase = resolved
+                return resolved
+            }
             let isMouse: Bool
             if gestureTap == nil {
                 // M750 produces discrete wheel events. Without Input Monitoring,
@@ -208,14 +217,14 @@ final class EventTapController {
                 isMouse = true
             } else if touches >= 2 && touchElapsed < 0.222 {
                 isMouse = false
-            } else if phase.isEmpty && touchElapsed > 0.333 {
+            } else if momentumPhase().isEmpty && touchElapsed > 0.333 {
                 isMouse = true
             } else {
                 isMouse = lastScrollWasMouse
             }
             lastScrollWasMouse = isMouse
             DiagnosticLog.shared.writeEvent(
-                "scroll #\(scrollEventCount) continuous=\(continuous) isMouse=\(isMouse) phase=\(phase.rawValue) " +
+                "scroll #\(scrollEventCount) continuous=\(continuous) isMouse=\(isMouse) phase=\(momentumPhase().rawValue) " +
                 "axis1=\(event.getIntegerValueField(.scrollWheelEventDeltaAxis1)) " +
                 "point1=\(event.getIntegerValueField(.scrollWheelEventPointDeltaAxis1)) " +
                 "fixed1=\(event.getDoubleValueField(.scrollWheelEventFixedPtDeltaAxis1)) " +
@@ -373,16 +382,18 @@ final class EventTapController {
                 spi.setFloatValue(hidEvent, field: ioHIDEventFieldScrollX, value: -(beforeHIDX ?? 0))
             }
         }
-        let afterHIDY = hidEvent.flatMap { spi.floatValue($0, field: ioHIDEventFieldScrollY) }
-        DiagnosticLog.shared.writeEvent(
-            "scroll transformed hid=\(hidEvent != nil) " +
-            "axis1=\(beforeAxis1)->\(event.getIntegerValueField(.scrollWheelEventDeltaAxis1)) " +
-            "point1=\(beforePoint1)->\(event.getIntegerValueField(.scrollWheelEventPointDeltaAxis1)) " +
-            "fixed1=\(beforeFixed1)->\(event.getDoubleValueField(.scrollWheelEventFixedPtDeltaAxis1)) " +
-            "hidY=\(beforeHIDY.map { String($0) } ?? "nil")->\(afterHIDY.map { String($0) } ?? "nil") " +
-            "scrollLines=\(config.scrollLines) thumbLines=\(config.horizontalScrollLines) effectiveLines=\(lines) " +
-            "discreteAdjusted=\(vertical?.adjustsDiscreteStep ?? false)"
-        )
+        if DiagnosticLog.verboseEvents {
+            let afterHIDY = hidEvent.flatMap { spi.floatValue($0, field: ioHIDEventFieldScrollY) }
+            DiagnosticLog.shared.writeEvent(
+                "scroll transformed hid=\(hidEvent != nil) " +
+                "axis1=\(beforeAxis1)->\(event.getIntegerValueField(.scrollWheelEventDeltaAxis1)) " +
+                "point1=\(beforePoint1)->\(event.getIntegerValueField(.scrollWheelEventPointDeltaAxis1)) " +
+                "fixed1=\(beforeFixed1)->\(event.getDoubleValueField(.scrollWheelEventFixedPtDeltaAxis1)) " +
+                "hidY=\(beforeHIDY.map { String($0) } ?? "nil")->\(afterHIDY.map { String($0) } ?? "nil") " +
+                "scrollLines=\(config.scrollLines) thumbLines=\(config.horizontalScrollLines) effectiveLines=\(lines) " +
+                "discreteAdjusted=\(vertical?.adjustsDiscreteStep ?? false)"
+            )
+        }
     }
 
     private func reportActivity() {
