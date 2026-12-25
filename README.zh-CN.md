@@ -6,7 +6,7 @@ MouseBridge 是一款适用于 macOS 和 Windows 的轻量原生鼠标工具，�
 滚轮方向设置和部分 Logitech 鼠标的硬件 DPI 调节。两个平台均在本地保存配置，并提供
 命令行接口。macOS 版还支持触控板多指快捷键。
 
-[下载 Windows x64 免安装版](https://github.com/gmch1/mousebridge-releases/releases/download/windows-v0.2.2/MouseBridge-v0.2.2-win-x64.zip) · [macOS 下载与历史版本](https://github.com/gmch1/mousebridge-releases/releases) · [GPL-3.0-or-later](LICENSE)
+[下载 Windows x64 免安装版](https://github.com/gmch1/mousebridge-releases/releases/download/windows-v0.2.3/MouseBridge-v0.2.3-win-x64.zip) · [macOS 下载与历史版本](https://github.com/gmch1/mousebridge-releases/releases) · [GPL-3.0-or-later](LICENSE)
 
 ## Windows 预览版
 

@@ -7,7 +7,7 @@ Remap buttons, adjust scroll direction and configure hardware DPI on supported
 Logitech mice. Both apps store settings locally and include a command-line
 interface. The macOS app also supports multi-finger trackpad shortcuts.
 
-[Windows x64 ZIP](https://github.com/gmch1/mousebridge-releases/releases/download/windows-v0.2.2/MouseBridge-v0.2.2-win-x64.zip) · [macOS downloads and release history](https://github.com/gmch1/mousebridge-releases/releases) · [GPL-3.0-or-later](LICENSE)
+[Windows x64 ZIP](https://github.com/gmch1/mousebridge-releases/releases/download/windows-v0.2.3/MouseBridge-v0.2.3-win-x64.zip) · [macOS downloads and release history](https://github.com/gmch1/mousebridge-releases/releases) · [GPL-3.0-or-later](LICENSE)
 
 ## Windows preview
 

@@ -1,6 +1,6 @@
 # MouseBridge for Windows
 
-**0.2.2-preview** is a single native Rust executable for Windows 10 22H2 and
+**0.2.3-preview** is a single native Rust executable for Windows 10 22H2 and
 Windows 11 x64. It uses Win32 controls, the Windows notification area, HID
 and WinHTTP. There is no .NET, WebView or separate language runtime to install.
 No administrator privileges are requested.
@@ -106,7 +106,7 @@ C++ Build Tools and Windows SDK. Run these from `platforms/windows`.
 cargo test --locked
 cargo build --locked --release
 .\target\release\MouseBridge.exe --self-test
-python scripts/package.py 0.2.2
+python scripts/package.py 0.2.3
 ```
 
 The Windows workflow checks the PE version, runs native tests, opens the

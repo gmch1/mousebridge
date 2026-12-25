@@ -1,5 +1,12 @@
 # Changelog
 
+## 0.2.11 — 2026-12-25
+
+- 减少空闲时的日志和配置写入，限制诊断日志大小。监听启动失败时逐步延长重试间隔，超时后恢复手势监听。
+- 设置窗口同步外部配置时保留未保存的编辑。设备已确认最接近的 DPI 档位后，修改其他设置不会重复写入 DPI。
+- Reduce idle disk writes, rotate logs and back off failed input monitoring attempts.
+- Keep unsaved edits during external configuration changes and avoid redundant DPI writes when the device rounds to its nearest supported step.
+
 ## 0.2.10 — 2026-11-02
 
 - Add an independent lines-per-detent setting for the horizontal thumb wheel
