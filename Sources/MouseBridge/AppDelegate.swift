@@ -4,6 +4,32 @@ import AppKit
 import ApplicationServices
 import Sparkle
 
+struct TapRetry {
+    enum Failure { case mouse, gesture }
+    private(set) var failure: Failure?
+    private(set) var delay: TimeInterval = 0
+
+    // Return true only when entering a new failure state.
+    mutating func record(_ next: Failure) -> Bool {
+        let changed = failure != next
+        delay = changed ? (next == .mouse ? 1 : 5) : min(60, delay * 2)
+        failure = next
+        return changed
+    }
+}
+
+struct DPIApplyResult {
+    let actual: Int?
+    let requested: Int
+
+    static func needsApply(previous: Int, requested: Int, result: Self?) -> Bool {
+        // A nil result is pending. A confirmed nearest device step is a success.
+        if previous != requested { return true }
+        guard let result else { return false }
+        return result.requested != requested || result.actual == nil
+    }
+}
+
 @MainActor
 final class AppDelegate: NSObject, NSApplicationDelegate {
     private var statusItem: NSStatusItem!
@@ -19,13 +45,14 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
     private var connectionItem: NSMenuItem!
     private var toggleItem: NSMenuItem!
     private var updaterObservations: [NSKeyValueObservation] = []
+    private var tapRetry = TapRetry()
     private var permissionTimer: Timer?
     private var permissionTimerInterval: TimeInterval = 0
     private var lastLoggedPermissions: (Bool, Bool)?
     private var hidConnectionState: Bool?
     private var currentDeviceName: String?
     private var dpiApplyRevision: UInt64 = 0
-    private var currentDPIApplyResult: (actual: Int?, requested: Int)?
+    private var currentDPIApplyResult: DPIApplyResult?
     private var currentDPICapabilities: HIDPPController.DPICapabilities?
     private var currentInputStatus: (text: String, ready: Bool)?
     private var currentPermissionStatus: (accessibility: Bool, inputMonitoring: Bool)?
@@ -97,7 +124,9 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
                 self.multitouch.updateConfig(updated)
                 self.settingsWindow?.reloadExternalConfig(updated)
                 DiagnosticLog.shared.write("config changed back=\(updated.backAction) forward=\(updated.forwardAction) middle=\(updated.middleAction) reverseV=\(updated.reverseVerticalScroll) reverseH=\(updated.reverseHorizontalScroll) scrollLines=\(updated.scrollLines) thumbLines=\(updated.horizontalScrollLines) dpi=\(updated.primaryDPI) trackpadEnabled=\(updated.trackpadGestureEnabled) trackpadFingers=\(updated.trackpadFingerCount) trackpadAction=\(updated.trackpadAction) trackpadTap=\(updated.trackpadTapEnabled)")
-                if self.hidConnectionState == true && (previousDPI != updated.primaryDPI || self.currentDPIApplyResult?.actual != updated.primaryDPI) {
+                if self.hidConnectionState == true && DPIApplyResult.needsApply(
+                    previous: previousDPI, requested: updated.primaryDPI, result: self.currentDPIApplyResult
+                ) {
                     self.applyConfiguredDPI(updated.primaryDPI, reason: "config changed")
                 }
             }
@@ -114,6 +143,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
 
     private func applyConfiguredDPI(_ requested: Int, reason: String) {
         dpiApplyRevision &+= 1
+        currentDPIApplyResult = nil
         let revision = dpiApplyRevision
         hid.setDPI(requested) { [weak self] actualDPI in
             DiagnosticLog.shared.write(
@@ -123,7 +153,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
                 guard let self, self.dpiApplyRevision == revision,
                       self.config.primaryDPI == requested,
                       self.hidConnectionState == true else { return }
-                self.currentDPIApplyResult = (actualDPI, requested)
+                self.currentDPIApplyResult = DPIApplyResult(actual: actualDPI, requested: requested)
                 self.settingsWindow?.setDPIApplyResult(actualDPI, requested: requested)
             }
         }
@@ -134,6 +164,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         let inputMonitoringGranted = CGPreflightListenEventAccess()
         let permissionsChanged = lastLoggedPermissions?.0 != accessibilityGranted || lastLoggedPermissions?.1 != inputMonitoringGranted
         if permissionsChanged {
+            tapRetry = TapRetry()
             DiagnosticLog.shared.write("permissions accessibility=\(accessibilityGranted) inputMonitoring=\(inputMonitoringGranted)")
             lastLoggedPermissions = (accessibilityGranted, inputMonitoringGranted)
             currentPermissionStatus = (accessibilityGranted, inputMonitoringGranted)
@@ -144,23 +175,34 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         }
 
         if accessibilityGranted {
-            let needsTapStart = !eventTap.isRunning || (inputMonitoringGranted && !eventTap.isMonitoringGestures)
-            if needsTapStart {
-                let started = eventTap.start(monitorGestures: inputMonitoringGranted)
-                DiagnosticLog.shared.write("event tap requested gestures=\(inputMonitoringGranted) started=\(started)")
-                let suffix = inputMonitoringGranted ? "" : "（基础鼠标模式）"
-                setInputStatus(started ? "按键与滚轮：运行中\(suffix)" : "按键与滚轮：启动失败", ready: started)
+            if !eventTap.isRunning || (inputMonitoringGranted && !eventTap.isMonitoringGestures) {
+                _ = eventTap.start(monitorGestures: inputMonitoringGranted)
             }
-            if inputMonitoringGranted && eventTap.isMonitoringGestures {
-                stopPermissionRefresh()
+            let running = eventTap.isRunning
+            let gestures = eventTap.isMonitoringGestures
+            if permissionsChanged || tapRetry.failure != nil {
+                let suffix = gestures ? "" : "（基础鼠标模式）"
+                setInputStatus(running ? "按键与滚轮：运行中\(suffix)" : "按键与滚轮：启动失败", ready: running)
+            }
+            if !running || (inputMonitoringGranted && !gestures) {
+                let failure: TapRetry.Failure = running ? .gesture : .mouse
+                if tapRetry.record(failure) {
+                    DiagnosticLog.shared.write("\(failure) event tap creation FAILED; retrying")
+                }
+                schedulePermissionRefresh(interval: tapRetry.delay)
             } else {
-                schedulePermissionRefresh(interval: eventTap.isRunning ? 5 : 1)
-                requestMissingPermissions(
-                    accessibilityGranted: true,
-                    inputMonitoringGranted: false,
-                    prompt: prompt
-                )
+                tapRetry = TapRetry()
+                if inputMonitoringGranted {
+                    stopPermissionRefresh()
+                } else {
+                    schedulePermissionRefresh(interval: 5)
+                }
             }
+            requestMissingPermissions(
+                accessibilityGranted: true,
+                inputMonitoringGranted: inputMonitoringGranted,
+                prompt: prompt
+            )
             return
         }
 

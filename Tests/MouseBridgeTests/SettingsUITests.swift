@@ -83,6 +83,50 @@ final class SettingsUITests: XCTestCase {
         }
     }
 
+    func testExternalReloadPreservesDraftAndRefreshesUntouchedFields() async throws {
+        try await MainActor.run {
+            _ = NSApplication.shared
+            let controller = SettingsWindowController(initialConfig: AppConfig())
+            let root = try XCTUnwrap(controller.window?.contentView)
+            let mapping = try XCTUnwrap(Self.descendants(root).compactMap { $0 as? MouseMappingView }.first)
+            mapping.backField.stringValue = "shift+cmd+z"
+            mapping.setThumbWheelLines(7)
+            var external = AppConfig(backAction: "none", forwardAction: "cmd+]", horizontalScrollLines: 3)
+            controller.reloadExternalConfig(external)
+            XCTAssertEqual(mapping.backField.stringValue, "shift+cmd+z")
+            XCTAssertEqual(mapping.thumbWheelLinesSlider.integerValue, 7)
+            XCTAssertEqual(mapping.forwardField.stringValue, "cmd+]")
+
+            // Returning a field to the most recent disk value releases the edit.
+            mapping.backField.stringValue = "none"
+            external.backAction = "cmd+["
+            controller.reloadExternalConfig(external)
+            XCTAssertEqual(mapping.backField.stringValue, "cmd+[")
+            XCTAssertEqual(mapping.thumbWheelLinesSlider.integerValue, 7)
+        }
+    }
+
+    func testDPIApplySkipsPendingAndConfirmedNearestStep() {
+        let success = DPIApplyResult(actual: 1250, requested: 1234)
+        let failure = DPIApplyResult(actual: nil, requested: 1234)
+        XCTAssertFalse(DPIApplyResult.needsApply(previous: 1234, requested: 1234, result: success))
+        XCTAssertFalse(DPIApplyResult.needsApply(previous: 1234, requested: 1234, result: nil))
+        XCTAssertTrue(DPIApplyResult.needsApply(previous: 1234, requested: 1234, result: failure))
+        XCTAssertTrue(DPIApplyResult.needsApply(previous: 1234, requested: 1500, result: success))
+    }
+
+    func testTapRetryLogsOncePerFailureAndBoundsDelay() {
+        var retry = TapRetry()
+        XCTAssertTrue(retry.record(.mouse))
+        XCTAssertEqual(retry.delay, 1)
+        XCTAssertFalse(retry.record(.mouse))
+        XCTAssertEqual(retry.delay, 2)
+        XCTAssertTrue(retry.record(.gesture))
+        XCTAssertEqual(retry.delay, 5)
+        for _ in 0..<10 { XCTAssertFalse(retry.record(.gesture)) }
+        XCTAssertEqual(retry.delay, 60)
+    }
+
     func testPagesPreserveEditsAndFitResizableWindow() async throws {
         try await MainActor.run {
             _ = NSApplication.shared

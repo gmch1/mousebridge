@@ -71,7 +71,6 @@ final class EventTapController {
             callback: eventTapCallback,
             userInfo: context
         ) else {
-            DiagnosticLog.shared.write("active event tap creation FAILED")
             return false
         }
         tap = newTap
@@ -128,8 +127,6 @@ final class EventTapController {
             CFRunLoopAddSource(CFRunLoopGetMain(), gestureSource, .commonModes)
             CGEvent.tapEnable(tap: gestureTap, enable: true)
             DiagnosticLog.shared.write("gesture event tap created")
-        } else {
-            DiagnosticLog.shared.write("gesture event tap creation FAILED")
         }
     }
 

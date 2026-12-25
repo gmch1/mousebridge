@@ -1,9 +1,10 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 use crate::{
     config::{self, dir, log, Config},
+    dpi_slider::DpiSlider,
     hid, input, install,
     language::{chinese, tr, Language},
-    protocol, startup,
+    startup,
     update::{Update, VERSION},
     win::*,
 };
@@ -480,22 +481,8 @@ impl App {
             self.last_snapshot = Some(status);
         }
     }
-    fn dpi(&self, percent: i32) -> i32 {
-        let percent = percent.clamp(0, 100);
-        let values = &self.status.values;
-        if values.is_empty() {
-            return 400 + ((percent * 36 + 50) / 100) * 100;
-        }
-        values[((values.len() - 1) * (percent as usize) + 50) / 100]
-    }
-    fn percent(&self, dpi: i32) -> i32 {
-        let values = &self.status.values;
-        if values.is_empty() {
-            return ((dpi - 400) * 100 + 1800) / 3600;
-        }
-        let selected = protocol::nearest(values, dpi);
-        let n = values.len().saturating_sub(1).max(1);
-        ((100 * values.iter().position(|d| *d == selected).unwrap_or(0) + n / 2) / n) as i32
+    fn dpi_slider(&self) -> DpiSlider<'_> {
+        DpiSlider(&self.status.values)
     }
     fn labels(&self, w: HWND) {
         let lines = slider(w, 130);
@@ -509,7 +496,14 @@ impl App {
                 lines.to_string()
             },
         );
-        text(w, 133, &format!("{} DPI  ({pct}%)", self.dpi(pct)));
+        text(
+            w,
+            133,
+            &format!(
+                "{} DPI  ({pct}%)",
+                self.dpi_slider().target(self.config.dpi, pct)
+            ),
+        );
     }
     fn mapping_label(&self, w: HWND) {
         text(
@@ -552,7 +546,7 @@ impl App {
             }
         }
         position(w, 130, c.scroll_lines);
-        position(w, 131, self.percent(c.dpi));
+        position(w, 131, self.dpi_slider().percent(c.dpi));
         self.localize(w, c.language);
     }
     fn apply(&mut self, w: HWND, c: Config) {
@@ -577,7 +571,7 @@ impl App {
             reverse_horizontal_scroll: checked(121),
             automatic_updates: checked(122),
             scroll_lines: slider(w, 130),
-            dpi: self.dpi(slider(w, 131)),
+            dpi: self.dpi_slider().target(self.config.dpi, slider(w, 131)),
             ..Default::default()
         };
         let login = checked(START_AT_LOGIN);
@@ -671,7 +665,7 @@ impl App {
         }
         let mut status_updated = false;
         while let Ok(s) = self.device.status.try_recv() {
-            let selected = self.dpi(slider(w, 131));
+            let selected = self.dpi_slider().target(self.config.dpi, slider(w, 131));
             let changed = self.status.values != s.values;
             if self.status != s {
                 status_updated = true;
@@ -679,7 +673,7 @@ impl App {
             self.status = s;
             text(w, 101, &self.status.label());
             if changed {
-                position(w, 131, self.percent(selected));
+                position(w, 131, self.dpi_slider().percent(selected));
                 self.labels(w);
             }
         }

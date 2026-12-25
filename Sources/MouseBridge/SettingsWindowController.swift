@@ -74,8 +74,7 @@ final class SettingsWindowController: NSWindowController {
 
     func reloadExternalConfig(_ config: AppConfig) {
         guard config != lastLoadedConfig else { return }
-        dpiEdited = false
-        loadConfig(config)
+        loadConfig(config, preservingEdits: true)
         if window?.isVisible == true {
             messageLabel.textColor = .secondaryLabelColor
             messageLabel.stringValue = "配置已从外部更新。"
@@ -442,24 +441,54 @@ final class SettingsWindowController: NSWindowController {
         return row
     }
 
-    private func loadConfig(_ initialConfig: AppConfig? = nil) {
+    private func editedConfig(from base: AppConfig) -> AppConfig {
+        var config = base
+        config.middleAction = middleField.stringValue
+        config.backAction = backField.stringValue
+        config.forwardAction = forwardField.stringValue
+        config.horizontalLeftAction = mouseMapping.horizontalLeftField.stringValue
+        config.horizontalRightAction = mouseMapping.horizontalRightField.stringValue
+        config.trackpadGestureEnabled = trackpadEnabled.state == .on
+        config.trackpadFingerCount = trackpadFingerPopup.selectedItem?.tag ?? 3
+        config.trackpadAction = trackpadActionField.stringValue
+        config.trackpadTapEnabled = trackpadTapEnabled.state == .on
+        config.trackpadAllowMoreFingers = trackpadAllowMoreFingers.state == .on
+        config.reverseVerticalScroll = reverseVertical.state == .on
+        config.reverseHorizontalScroll = reverseHorizontal.state == .on
+        config.scrollLines = scrollLinesSlider.integerValue
+        config.horizontalScrollLines = mouseMapping.thumbWheelLinesSlider.integerValue
+        if dpiSlider.isEnabled && dpiEdited { config.primaryDPI = dpiForCurrentPercent() }
+        return config
+    }
+
+    private func loadConfig(_ initialConfig: AppConfig? = nil, preservingEdits: Bool = false) {
         let config = initialConfig ?? ConfigStore.shared.config
+        // Compare against the last disk version, never against the new one.
+        // Leave dirty controls (including their active text editors) untouched.
+        let previous = lastLoadedConfig
+        let draft = preservingEdits ? previous.map { editedConfig(from: $0) } : nil
+        func shouldRefresh<T: Equatable>(_ key: KeyPath<AppConfig, T>) -> Bool {
+            guard let draft, let previous else { return true }
+            return draft[keyPath: key] == previous[keyPath: key] && config[keyPath: key] != previous[keyPath: key]
+        }
         lastLoadedConfig = config
-        middleField.stringValue = config.middleAction
-        backField.stringValue = config.backAction
-        forwardField.stringValue = config.forwardAction
-        mouseMapping.horizontalLeftField.stringValue = config.horizontalLeftAction
-        mouseMapping.horizontalRightField.stringValue = config.horizontalRightAction
-        trackpadEnabled.state = config.trackpadGestureEnabled ? .on : .off
-        trackpadFingerPopup.selectItem(withTag: config.trackpadFingerCount)
-        trackpadActionField.stringValue = config.trackpadAction
-        trackpadTapEnabled.state = config.trackpadTapEnabled ? .on : .off
-        trackpadAllowMoreFingers.state = config.trackpadAllowMoreFingers ? .on : .off
-        reverseVertical.state = config.reverseVerticalScroll ? .on : .off
-        reverseHorizontal.state = config.reverseHorizontalScroll ? .on : .off
-        scrollLinesSlider.integerValue = config.scrollLines
-        mouseMapping.setThumbWheelLines(config.horizontalScrollLines)
-        dpiSlider.doubleValue = percent(forDPI: config.primaryDPI)
+        if shouldRefresh(\.middleAction) { middleField.stringValue = config.middleAction }
+        if shouldRefresh(\.backAction) { backField.stringValue = config.backAction }
+        if shouldRefresh(\.forwardAction) { forwardField.stringValue = config.forwardAction }
+        if shouldRefresh(\.horizontalLeftAction) { mouseMapping.horizontalLeftField.stringValue = config.horizontalLeftAction }
+        if shouldRefresh(\.horizontalRightAction) { mouseMapping.horizontalRightField.stringValue = config.horizontalRightAction }
+        if shouldRefresh(\.trackpadGestureEnabled) { trackpadEnabled.state = config.trackpadGestureEnabled ? .on : .off }
+        if shouldRefresh(\.trackpadFingerCount) { trackpadFingerPopup.selectItem(withTag: config.trackpadFingerCount) }
+        if shouldRefresh(\.trackpadAction) { trackpadActionField.stringValue = config.trackpadAction }
+        if shouldRefresh(\.trackpadTapEnabled) { trackpadTapEnabled.state = config.trackpadTapEnabled ? .on : .off }
+        if shouldRefresh(\.trackpadAllowMoreFingers) { trackpadAllowMoreFingers.state = config.trackpadAllowMoreFingers ? .on : .off }
+        if shouldRefresh(\.reverseVerticalScroll) { reverseVertical.state = config.reverseVerticalScroll ? .on : .off }
+        if shouldRefresh(\.reverseHorizontalScroll) { reverseHorizontal.state = config.reverseHorizontalScroll ? .on : .off }
+        if shouldRefresh(\.scrollLines) { scrollLinesSlider.integerValue = config.scrollLines }
+        if shouldRefresh(\.horizontalScrollLines) { mouseMapping.setThumbWheelLines(config.horizontalScrollLines) }
+        if !dpiEdited && shouldRefresh(\.primaryDPI) {
+            dpiSlider.doubleValue = percent(forDPI: config.primaryDPI)
+        }
         updateScrollLinesValue()
         updateDPIValue()
         updateTrackpadControls()
@@ -520,22 +549,7 @@ final class SettingsWindowController: NSWindowController {
             }
             return
         }
-        var config = ConfigStore.shared.config
-        config.middleAction = middleField.stringValue
-        config.backAction = backField.stringValue
-        config.forwardAction = forwardField.stringValue
-        config.horizontalLeftAction = mouseMapping.horizontalLeftField.stringValue
-        config.horizontalRightAction = mouseMapping.horizontalRightField.stringValue
-        config.trackpadGestureEnabled = trackpadEnabled.state == .on
-        config.trackpadFingerCount = trackpadFingerPopup.selectedItem?.tag ?? 3
-        config.trackpadAction = trackpadActionField.stringValue
-        config.trackpadTapEnabled = trackpadTapEnabled.state == .on
-        config.trackpadAllowMoreFingers = trackpadAllowMoreFingers.state == .on
-        config.reverseVerticalScroll = reverseVertical.state == .on
-        config.reverseHorizontalScroll = reverseHorizontal.state == .on
-        config.scrollLines = scrollLinesSlider.integerValue
-        config.horizontalScrollLines = mouseMapping.thumbWheelLinesSlider.integerValue
-        if dpiSlider.isEnabled && dpiEdited { config.primaryDPI = dpiForCurrentPercent() }
+        var config = editedConfig(from: ConfigStore.shared.config)
         config.normalize()
         do {
             let unchanged = config == ConfigStore.shared.config
